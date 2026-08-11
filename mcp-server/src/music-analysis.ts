@@ -3,7 +3,7 @@
  * Provides chord detection, scale suggestion, and key estimation
  */
 
-import { Chord, Scale, Note, Interval } from 'tonal';
+import { Chord, Scale, Note } from 'tonal';
 
 /**
  * Notes whose onsets lie within this many beats of each other are treated as
@@ -45,6 +45,25 @@ function midiToPitchClass(midi: number): string {
 }
 
 /**
+ * Chord types that count as an everyday reading of a set of notes.
+ *
+ * Tonal returns every technically valid name for a set, ordered with
+ * root-position readings first. For a major triad in first inversion that
+ * puts an oddity ahead of the obvious answer: E-G-C comes back as
+ * ["Em#5", "CM/E"], and taking the first gives "minor augmented" for a plain
+ * C major over E. Preferring a common type picks the second one instead.
+ * Strings are tonal's own `Chord.get().type` values.
+ */
+const PREFERRED_CHORD_TYPES = new Set([
+  'major', 'minor', 'diminished', 'augmented',
+  'dominant seventh', 'major seventh', 'minor seventh',
+  'half-diminished', 'diminished seventh',
+  'sixth', 'minor sixth',
+  'suspended second', 'suspended fourth',
+  'dominant ninth', 'major ninth', 'minor ninth'
+]);
+
+/**
  * Detect chord from a set of MIDI notes
  */
 function detectChord(midiNotes: number[]): { chord: string | null; type: string | null } {
@@ -61,20 +80,21 @@ function detectChord(midiNotes: number[]): { chord: string | null; type: string 
     return { chord: null, type: null };
   }
 
-  // Try to detect chord
   const detected = Chord.detect(pitchClasses);
 
-  if (detected.length > 0) {
-    const chordName = detected[0];
-    // Parse chord name to get root and type
-    const parsed = Chord.get(chordName);
-    return {
-      chord: chordName,
-      type: parsed.type || parsed.quality || null
-    };
+  if (detected.length === 0) {
+    return { chord: null, type: null };
   }
 
-  return { chord: null, type: null };
+  // Prefer a common reading; fall back to tonal's own first choice
+  const chordName =
+    detected.find(name => PREFERRED_CHORD_TYPES.has(Chord.get(name).type)) ?? detected[0];
+
+  const parsed = Chord.get(chordName);
+  return {
+    chord: chordName,
+    type: parsed.type || parsed.quality || null
+  };
 }
 
 /**
@@ -129,86 +149,145 @@ function noteToChroma(noteName: string): number {
   return chroma !== undefined ? chroma : -1;
 }
 
+const SCALE_ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SCALE_TYPES = ['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'locrian', 'harmonic minor', 'melodic minor'];
+
 /**
- * Suggest scales that contain all given pitch classes
+ * Share of a clip's notes a scale must explain before it is called the key.
+ *
+ * Below this we report no key at all rather than a guess. 0.85 lets a
+ * chromatic passing note or two through on a normal melody, while a genuinely
+ * chromatic clip - which has no single key - comes back as null.
  */
-function suggestScales(pitchClasses: number[]): string[] {
-  if (pitchClasses.length === 0) {
+const MIN_KEY_FIT = 0.85;
+
+/**
+ * Distinct pitch classes needed before naming a key at all. One or two notes
+ * fit almost every scale, so a "key" read off them says nothing.
+ */
+const MIN_KEY_PITCH_CLASSES = 3;
+
+interface ScaleFit {
+  scale: string;      // "C major"
+  root: string;       // "C"
+  type: string;       // "major"
+  fit: number;        // share of the clip's notes that lie in this scale
+  rootWeight: number; // share of the clip's notes sitting on the scale's root
+  coverage: number;   // distinct matched pitch classes / scale size
+}
+
+/**
+ * Count how often each pitch class is played.
+ *
+ * Weighting by occurrence is what lets one passing note stop outvoting the
+ * twenty notes around it. With no notes to count (analysis of a bare pitch
+ * class list) every class weighs the same, so there is no tonic signal and
+ * ranking falls back to fit alone.
+ */
+function pitchClassWeights(
+  notes: Array<{ y: number }>,
+  pitchClasses: number[]
+): Map<number, number> {
+  const weights = new Map<number, number>();
+
+  if (notes.length > 0) {
+    for (const note of notes) {
+      const pc = ((note.y % 12) + 12) % 12;
+      weights.set(pc, (weights.get(pc) ?? 0) + 1);
+    }
+    return weights;
+  }
+
+  for (const pc of pitchClasses) {
+    weights.set(pc, 1);
+  }
+  return weights;
+}
+
+/**
+ * Rank every candidate scale by how well it explains what is played.
+ *
+ * Ordering is lexicographic rather than a blended score, so each step is
+ * something you can point at: most of the music explained first, then how
+ * much weight sits on the scale's own root (a tonic is played more than the
+ * other degrees, and it is the only thing separating modes of the same seven
+ * notes), then how much of the scale gets used. Scales that fit only partly
+ * are kept and ranked below, not dropped - a melody with one chromatic note
+ * should still get a suggestion.
+ */
+function rankScales(weights: Map<number, number>): ScaleFit[] {
+  let total = 0;
+  for (const weight of weights.values()) {
+    total += weight;
+  }
+  if (total === 0) {
     return [];
   }
 
-  // Convert pitch classes to a Set for fast lookup
-  const pitchClassSet = new Set(pitchClasses);
+  const ranked: ScaleFit[] = [];
 
-  const suggestions: Array<{ scale: string; coverage: number }> = [];
-
-  // Check common scales for each possible root
-  const roots = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const scaleTypes = ['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'locrian', 'harmonic minor', 'melodic minor'];
-
-  for (const root of roots) {
-    for (const scaleType of scaleTypes) {
-      const scale = Scale.get(`${root} ${scaleType}`);
+  for (const root of SCALE_ROOTS) {
+    for (const type of SCALE_TYPES) {
+      const scale = Scale.get(`${root} ${type}`);
       if (scale.notes.length === 0) continue;
 
-      // Convert scale notes to pitch classes (0-11)
       const scaleChromaSet = new Set(scale.notes.map(n => noteToChroma(n)).filter(c => c >= 0));
 
-      // Check if all our pitch classes are in this scale
-      const allMatch = pitchClasses.every(pc => scaleChromaSet.has(pc));
-
-      if (allMatch) {
-        // Coverage = how much of the scale we use
-        const coverage = pitchClasses.length / scale.notes.length;
-        suggestions.push({
-          scale: `${root} ${scaleType}`,
-          coverage
-        });
+      let matchedWeight = 0;
+      let matchedClasses = 0;
+      for (const [pc, weight] of weights) {
+        if (scaleChromaSet.has(pc)) {
+          matchedWeight += weight;
+          matchedClasses++;
+        }
       }
+
+      ranked.push({
+        scale: `${root} ${type}`,
+        root,
+        type,
+        fit: matchedWeight / total,
+        rootWeight: (weights.get(noteToChroma(root)) ?? 0) / total,
+        coverage: matchedClasses / scale.notes.length
+      });
     }
   }
 
-  // Sort by coverage (prefer scales where we use more of the notes)
-  suggestions.sort((a, b) => b.coverage - a.coverage);
-
-  // Return top 5 suggestions
-  return suggestions.slice(0, 5).map(s => s.scale);
+  return ranked.sort((a, b) =>
+    b.fit - a.fit ||
+    b.rootWeight - a.rootWeight ||
+    b.coverage - a.coverage ||
+    a.scale.localeCompare(b.scale)
+  );
 }
 
 /**
- * Estimate the most likely key based on pitch classes
+ * Pick the key from ranked scales, or nothing if the evidence is too thin.
+ *
+ * Prefers plain major and minor over the modes - the conventional way to name
+ * a key - but only when the tonic evidence is a dead heat too. A phrygian
+ * melody shares its seven notes with a major scale a third below, and the
+ * only thing telling them apart is which root the music actually leans on;
+ * jumping to the major name would throw that away. The type is compared
+ * exactly, so "harmonic minor" stays a mode here, not a minor key.
  */
-function estimateKey(pitchClasses: number[]): string | null {
-  if (pitchClasses.length < 3) {
+function pickKey(ranked: ScaleFit[], distinctPitchClasses: number): ScaleFit | null {
+  // Two notes cannot establish a key, however well they fit a scale
+  if (distinctPitchClasses < MIN_KEY_PITCH_CLASSES) {
     return null;
   }
 
-  const scales = suggestScales(pitchClasses);
-
-  // Prefer major and minor keys
-  const majorOrMinor = scales.find(s => s.endsWith('major') || s.endsWith('minor'));
-
-  return majorOrMinor || scales[0] || null;
-}
-
-/**
- * Get the most likely root note from pitch classes
- */
-function findRootNote(pitchClasses: number[]): string | null {
-  if (pitchClasses.length === 0) {
+  const best = ranked[0];
+  if (!best || best.fit < MIN_KEY_FIT) {
     return null;
   }
 
-  const key = estimateKey(pitchClasses);
-  if (key) {
-    // Extract root from key name
-    const parts = key.split(' ');
-    return parts[0] || null;
-  }
+  const plainKey = ranked.find(
+    s => s.fit === best.fit && s.rootWeight === best.rootWeight &&
+      (s.type === 'major' || s.type === 'minor')
+  );
 
-  // Fallback: use the first pitch class
-  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-  return names[pitchClasses[0]] || null;
+  return plainKey ?? best;
 }
 
 /**
@@ -220,14 +299,17 @@ export function analyzeMusic(
   chordTolerance: number = DEFAULT_CHORD_TOLERANCE
 ): MusicAnalysis {
   const chords = analyzeChords(notes, chordTolerance);
-  const suggestedScales = suggestScales(pitchClasses);
-  const suggestedKey = estimateKey(pitchClasses);
-  const rootNote = findRootNote(pitchClasses);
+
+  // Ranked once and shared: key and root are readings of the same ranking,
+  // not separate computations that could disagree with the list above them
+  const weights = pitchClassWeights(notes, pitchClasses);
+  const ranked = rankScales(weights);
+  const key = pickKey(ranked, weights.size);
 
   return {
     chords,
-    suggestedScales,
-    suggestedKey,
-    rootNote
+    suggestedScales: ranked.slice(0, 5).map(s => s.scale),
+    suggestedKey: key ? key.scale : null,
+    rootNote: key ? key.root : null
   };
 }

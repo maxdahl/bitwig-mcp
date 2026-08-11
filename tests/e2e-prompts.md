@@ -606,7 +606,12 @@ overwrite the existing clip"
 - `pitchClasses` is a subset of `[1, 2, 4, 6, 8, 9, 11]` - C#, D, E, F#, G#,
   A, B. **Any pitch class outside that set is a failure**: it means notes
   were written outside the requested scale
-- `suggestedScales` includes `"Db phrygian"` (the enharmonic spelling of C#)
+- `suggestedScales` includes `"Db phrygian"` (the enharmonic spelling of C#),
+  and it should be **first** - the list is ranked by fit, then by how much
+  weight sits on the scale's root
+- `suggestedKey` is `"Db phrygian"` and `rootNote` is `"Db"`. **Not `"A
+  major"`**: those two share all seven notes, and only the tonic separates
+  them
 - `noteCount` is greater than 0 and `density` is well under 1
 
 **Verify in Bitwig:** Notes are in the clip and audibly in key. Note that a
@@ -618,6 +623,60 @@ scale-correct generation in one prompt, which is closer to real use than the
 single-operation tests above. The pitch-class assertion is the objective part
 and is the one to score; "dreamy" is not verifiable and should not be treated
 as pass/fail.
+
+---
+
+### Test 4.13: Inverted Chords Get Their Real Name
+
+**Human action:** Select clip on track 1, slot 1, and clear it first
+
+**Prompt:** "Write three chords into the selected clip, one per bar, all with
+duration 1: C4+E4+G4 at beat 0, E4+G4+C5 at beat 4, G4+C5+E5 at beat 8. Then
+read the clip back and tell me what chord each one is."
+
+**Expected:**
+- `analysis.chords` has 3 entries, at beats 0, 4 and 8
+- Names are `"CM"`, `"CM/E"` and `"CM/G"` - all three `type: "major"`
+- **A failure looks like `"Em#5"` with type `"minor augmented"` on the middle
+  one.** Same three notes, so it is a naming problem, not a write problem
+
+**Verify in Bitwig:** Three three-note stacks, one per bar, each a C major
+triad in a different inversion
+
+Tonal returns every valid name for a set of notes and puts root-position
+readings first, which for a first-inversion major triad means an oddity ranks
+ahead of the obvious answer. The server now prefers a common chord type from
+the candidate list. Root position and second inversion were always right -
+this test exists for the middle one.
+
+---
+
+### Test 4.14: No Key Is Reported When There Is No Key
+
+**Human action:** Select clip on track 1, slot 1, and clear it first
+
+**Prompt:** "Write a chromatic run into the selected clip: every semitone from
+C4 up to B4, one per 1/16 note starting at beat 0. Then read the clip back and
+tell me the key."
+
+**Expected:**
+- 12 notes, `pitchClasses` `[0,1,2,3,4,5,6,7,8,9,10,11]`
+- `suggestedKey` is **`null`** and `rootNote` is **`null`**
+- `suggestedScales` may still list scales - none of them fits well, and the
+  null key is what says so
+
+**Verify in Bitwig:** Twelve chromatic 1/16 notes climbing from C4
+
+A chromatic run has no key, and the honest answer is to say nothing. The old
+code returned `rootNote: "C"` here - not from analysis but from a fallback
+that took the numerically lowest pitch class whenever no scale matched. It sat
+directly under `suggestedKey: null`, so the response denied and asserted a key
+in consecutive fields.
+
+The same fallback fired on any ordinary melody containing one chromatic
+passing note, which is the common case and much easier to miss than this one.
+Worth checking that too: a C major melody with a single F# should still come
+back as `suggestedKey: "C major"` - one outlier does not lose the key.
 
 ---
 
