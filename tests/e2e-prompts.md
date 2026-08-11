@@ -54,6 +54,29 @@ Create/update your config file with all tools enabled:
 6. Leave all clip slots empty
 7. Save project
 
+Note that Bitwig always has a **Master** track, and `list_tracks` returns it.
+A correctly set up project therefore reports **5** tracks, not 4: `Test-1`
+… `Test-4` plus `Master`. Add no effect tracks - several tests below assume
+this exact layout and check index positions against it.
+
+### Controller takeover mode - affects Phase 2 results
+
+**Set the Bitwig controller takeover mode to `Pickup` before running Phase
+2.** Settings -> Controllers -> Bitwig MCP Bridge.
+
+This is not arbitrary. Bitwig's `SettableRangedValue.set()` respects the
+takeover strategy, so any value written through it (track volume, track pan,
+and later device parameters - everything backed by a `Parameter`) is silently
+discarded under `Pickup` until an incoming value passes through the current
+one. A single API call is one discrete value and never passes through
+anything, so the write vanishes and the tool still reports success.
+
+Under `Direct` takeover the same writes apply normally and the tests pass.
+That means **volume and pan tests only prove anything when takeover is
+`Pickup`** - running them under `Direct` produces a green result that says
+nothing about whether the bug is fixed. Record which mode was used in the
+results file.
+
 ---
 
 ## Phase 1: Connection
@@ -94,8 +117,14 @@ Create/update your config file with all tools enabled:
 **Prompt:** "List all tracks in the project"
 
 **Expected:**
-- 4 tracks listed with 1-based indices (1, 2, 3, 4)
-- Track names: Test-1, Test-2, Test-3, Test-4
+- **5** tracks listed with 1-based indices (1, 2, 3, 4, 5)
+- Indices 1-4: `Test-1`, `Test-2`, `Test-3`, `Test-4`, all `type: "Instrument"`
+- Index 5: `Master`, `type: "Master"`
+- Each track carries `volume`, `pan`, `mute`, `solo`, `arm` and `color`
+- `volume` and `pan` are normalised 0-1, **not** dB and not signed. Pan 0.5 is
+  centre. Instrument tracks default to volume `0.5407…`; `Master` defaults to
+  `0.7937…`, which is unity (0 dB)
+- All of `mute`, `solo`, `arm` are `false` on a fresh project
 
 ---
 
@@ -104,34 +133,128 @@ Create/update your config file with all tools enabled:
 **Prompt:** "Create 2 new instrument tracks named 'Created-1' and 'Created-2'"
 
 **Expected:**
-- 2 tracks created successfully
-- Created indices returned (5, 6)
+- 2 tracks created, `completed: 2`, `failed: 0`
+- `createdIndices` is `[5, 6]` - **populated, not an empty array**
+- A follow-up "list all tracks" shows 7 tracks, with index 5 named
+  **`Created-1`** and index 6 named **`Created-2`**
+- `Master` has moved from index 5 to index 7
 
-**Verify in Bitwig:** Two new tracks appear at the end
+**Verify in Bitwig:** Two new tracks appear after `Test-4` and before
+`Master`, carrying the requested names
+
+**Known failure (2026-08-11):** both name assignment and `createdIndices`
+fail. Tracks are created as `Inst 6` / `Inst 7` and `createdIndices` comes
+back `[]`, while the call still reports `success: true`. Root cause: the Java
+`track.create` handler returns no index, and the TypeScript handler guards
+*both* the index push and the follow-up rename on having that index. Do not
+mark this test passed on `completed: 2` alone - the names are the assertion
+that matters.
 
 ---
 
 ### Test 2.4: Set Track Properties
 
-**Prompt:** "Mute track 5 and solo track 6"
+**Prompt:** "Mute track 1, arm track 2 and solo track 3"
 
 **Expected:**
-- Success response
-- Both operations completed
+- Success response, `completed: 3`, `failed: 0`
+- A follow-up "list all tracks" shows exactly: track 1 `mute: true`, track 2
+  `arm: true`, track 3 `solo: true`, and every other flag still `false`
 
-**Verify in Bitwig:** Track 5 is muted, track 6 is soloed
+**Verify in Bitwig:** Track 1 muted, track 2 record-armed, track 3 soloed
+
+**Known failure (2026-08-11):** `arm` cannot be set. `batch_set_track_properties`
+accepts only `index`, `name`, `volume`, `mute` and `solo` - there is no `arm`
+field, so nothing is sent and the arm half of the prompt is silently dropped.
+The extension supports it (`TrackHandler` dispatches `setArm`), and
+`list_tracks` already *reports* `arm`, so the value is readable but not
+writable. The same is true of `pan`. Mute and solo do work.
 
 ---
 
-### Test 2.5: Delete Tracks
+### Test 2.5: Set Track Volume (read-back required)
 
-**Prompt:** "Delete tracks 5 and 6"
+**Human action:** Confirm takeover mode is `Pickup` (see Prerequisites)
+
+**Prompt:** "Set track 1 volume to 0.3, then read it back and tell me the value"
+
+**Expected:**
+- Write reports success
+- Read-back reports `volume: 0.3` on track 1
+
+**Verify in Bitwig:** Track 1's fader has visibly moved
+
+**Known failure (2026-08-11):** the write is discarded and the volume stays
+at its previous value, while the call reports `success: true`. Cause is the
+`Pickup` takeover strategy described in the Prerequisites;
+`TrackHandler.setTrackVolume` calls `Parameter.set()`, which honours takeover.
+The fix is `setImmediately()`.
+
+**This test only means something under `Pickup` takeover.** Under `Direct` it
+passes whether or not the bug is fixed. The read-back is the whole point -
+never assert on the write response alone.
+
+---
+
+### Test 2.6: Solo Is Additive, Not Exclusive
+
+**Human action:** Ensure track 3 is still soloed from Test 2.4
+
+**Prompt:** "Solo track 4"
 
 **Expected:**
 - Success response
-- Both tracks deleted
+- A follow-up "list all tracks" shows **both** track 3 and track 4 with
+  `solo: true`
 
-**Verify in Bitwig:** Only original 4 tracks remain
+This documents current behaviour rather than asserting it is correct.
+Soloing does not clear other solos, and `solo` on one track does not set
+`mute: true` on the others - `list_tracks` reports the explicit per-track
+flags only, so a caller cannot tell what is actually audible without applying
+solo logic itself. If an exclusive-solo mode is ever added, this test needs
+rewriting rather than deleting.
+
+---
+
+### Test 2.7: Track Indices Shift When A Track Is Inserted
+
+**Human action:** In Bitwig, add one instrument track **between** `Test-4`
+and `Master`
+
+**Prompt:** "List all tracks in the project"
+
+**Expected:**
+- 8 tracks (4 test + 2 created + 1 new + Master)
+- The new track occupies index 7
+- `Master` has moved from index 7 to index 8
+
+This is the structural case that makes track indices unsafe to cache. An
+index read before the insert now addresses a *different existing track* -
+which is why using a stale one fails silently instead of erroring. It also
+confirms the track bank picks up tracks created after `init()`, with no
+reconnect and no extension reload.
+
+---
+
+### Test 2.8: Delete Tracks (indices shift down)
+
+**Prompt:** "Delete the tracks named Created-1, Created-2, and the one you
+just saw added"
+
+**Expected:**
+- Success response, 3 tracks deleted
+- A follow-up "list all tracks" shows 5 tracks again
+- `Master` is back at index 5
+- All four `Test-*` tracks survive, with their names intact
+
+**Verify in Bitwig:** Only the 4 original test tracks and `Master` remain
+
+Deleting a *set* of tracks is the dangerous direction: indices shift **down**
+as each one goes, so deleting ascending indices in a loop removes whatever
+slid into position rather than what was asked for. `batch_delete_tracks`
+sorts descending before deleting, which is why this passes. If that sort is
+ever touched, this test is what catches it - so assert on the surviving
+*names*, not just the count.
 
 ---
 
@@ -157,9 +280,17 @@ Create/update your config file with all tools enabled:
 
 **Expected:**
 - Clip created successfully
-- Returns trackIndex: 2, slotIndex: 1, lengthInBeats: 8
+- `createdClips` contains `{trackIndex: 2, slotIndex: 1, lengthInBeats: 8, name: "Test Clip"}`
+- A follow-up "list all clips on track 2" reports the clip with
+  `"name": "Test Clip"` - the name is actually applied, not just echoed back
 
 **Verify in Bitwig:** Clip named "Test Clip" appears in track 2, slot 1
+
+This is the working counterpart to the naming failure in Test 2.3. Both tools
+use the same create-then-name-in-a-second-call pattern; it succeeds here
+because the clip's position is chosen by the handler *before* creating, so
+the name step knows what to target. Keep both tests - the contrast is what
+localises the track bug.
 
 ---
 
@@ -173,15 +304,56 @@ Create/update your config file with all tools enabled:
 
 ---
 
+### Test 3.3b: Occupied Slot Leaves The Existing Clip Intact
+
+**Prompt:** "List all clips on track 2"
+
+**Expected:**
+- Track 2 still reports its clip at slot 1, still named `"Test Clip"`
+
+The refusal in Test 3.3 must not damage what it refused to replace. Run this
+immediately after 3.3 - a guard that fails *after* clearing the slot would
+still look correct in 3.3's output alone.
+
+---
+
 ### Test 3.4: Create Clip (Overwrite)
 
 **Prompt:** "Create a 16-beat clip on track 2, slot 1 with overwrite"
 
 **Expected:**
 - Success
-- Old clip replaced
+- `createdClips` reports `lengthInBeats: 16`
+- "Get statistics for track 2, slot 1" reports `lengthBeats: 16`
 
 **Verify in Bitwig:** Clip in track 2, slot 1 is now 16 beats
+
+Note that overwrite **replaces** rather than edits: the new clip is unnamed,
+and `"Test Clip"` is gone. Assert on the stats read-back, not the create
+response - after the volume bug in Test 2.5, a value echoed in a success
+response is not evidence the value was applied.
+
+---
+
+### Test 3.4b: Bars Are Not Beats
+
+**Prompt:** "Create a 16 bar clip on track 3, slot 1"
+
+**Expected (project in 4/4):**
+- "Get statistics for track 3, slot 1" reports `lengthBeats: 64`
+
+**Expected (project in 3/4):** `lengthBeats: 48`
+
+No tool in this API accepts bars. `batch_create_clips` takes `lengthInBeats`
+only, and `get_clip_stats` reports `lengthBeats` only, so a bar-denominated
+request has to be converted by the caller using the time signature from
+`get_project_info` - and the round trip never mentions bars either, so a bad
+conversion cannot be caught by reading the result back.
+
+This test exists to check that conversion happens at all. **Run it once in
+4/4 and once after changing the project to 3/4**, without re-stating the
+meter in the prompt. Getting 64 both times means the time signature was
+assumed rather than read, which is the failure this is looking for.
 
 ---
 
@@ -193,6 +365,10 @@ Create/update your config file with all tools enabled:
 - Track 1: 1 clip at slot 1
 - Track 2: 1 clip at slot 1
 - Slot indices are 1-based
+- Empty slots are **not** listed - a track with no clips returns an empty
+  `clips` array, which is not the same as an error
+- No length field. Clip length is only available from `get_clip_stats`, one
+  clip per call
 
 ---
 
@@ -204,8 +380,20 @@ Create/update your config file with all tools enabled:
 
 **Expected:**
 - Success response
+- "Get statistics for track 1, slot 1" reports `lengthBeats: 8`
 
 **Verify in Bitwig:** Clip is now 8 beats long
+
+**Known gap (2026-08-11):** `set_clip_length` returns a bare
+`{"success": true}` - no track, no slot, no resulting length. Operating on
+the cursor, it does not report *which* clip it changed, so the read-back is
+the only way to know it hit the intended one.
+
+Worse, there is no direct way to ask what is selected: `get_clip_stats` has
+no `trackIndex` / `slotIndex` in its output either. Identifying the cursor
+clip currently means inferring it from its length, which only works when the
+candidate clips happen to differ. Both should report the coordinates they
+acted on.
 
 ---
 
@@ -215,8 +403,13 @@ Create/update your config file with all tools enabled:
 
 **Expected:**
 - Success response
+- "List all clips on track 1 and track 2" reports track 2 with an empty
+  `clips` array, and track 1's clip still present
 
 **Verify in Bitwig:** Clip is gone from track 2, slot 1
+
+Assert that track 1 is untouched, not just that track 2 is empty - a delete
+that takes the wrong clip with it passes a track-2-only check.
 
 ---
 
@@ -264,6 +457,13 @@ Create/update your config file with all tools enabled:
 - pitchRange: min 60, max 72
 - pitchClasses: [0, 4, 7] (C, E, G)
 - Analysis suggests C major
+
+Note on `suggestedKey`: it is derived from the pitch-class collection, so it
+cannot distinguish modes that share the same notes. A C# Phrygian melody
+reports `suggestedKey: "Gb minor"` while correctly listing `"Db phrygian"`
+first in `suggestedScales`. That is not a bug - a histogram has no way to
+hear a tonal centre - but do not write a test that asserts a mode from
+`suggestedKey`.
 
 ---
 
@@ -333,6 +533,67 @@ Create/update your config file with all tools enabled:
 
 ---
 
+### Test 4.11: Off-Beat Positions Survive The Round Trip
+
+**Human action:** Select clip on track 1, slot 1
+
+**Prompt:** "Add these notes to the selected clip: C3 at beat 0, D3 at beat
+1.5, E3 at beat 2.25, F3 at beat 3.75. Velocity 100, duration 0.25. Then read
+the clip back and tell me exactly where each note is."
+
+**Expected:**
+- 4 notes written, `completed: 4`
+- The read-back reports beats **0, 1.5, 2.25 and 3.75** - the fractions intact
+- `get_clip_stats` `beatGrid` has entries at indices 0, 6, 9 and 15 (index =
+  beat x 4 at 1/16 resolution)
+
+**Verify in Bitwig:** Notes sit off the beat, not snapped to beats 0-3
+
+**Known failure (2026-08-11):** `get_clip_stats` reports these correctly in
+`beatGrid` but **truncates them in `analysis.chords`** - 1.5 is reported as
+1, 3.75 as 3. It floors rather than rounds, so every sub-beat position
+collapses onto the beat below it. The notes themselves are written correctly;
+only that one field lies.
+
+This matters because `analysis.chords` is the readable view of a clip and the
+obvious thing to consult when asking what is in one. Anything reconstructing
+rhythm from it gets every off-beat dragged onto the downbeat, silently - a
+read-modify-write through that field would quantize a clip while appearing to
+preserve it.
+
+Nothing in the suite caught this before, because every existing note test
+places notes on whole beats. **Any new note test should use at least one
+off-beat position.**
+
+---
+
+### Test 4.12: Longer Musical Content
+
+**Human action:** Select clip on track 1, slot 1
+
+**Prompt:** "Create a 16 bar dreamy melody in C# phrygian on track 1, slot 1,
+overwrite the existing clip"
+
+**Expected:**
+- Clip is 64 beats (4/4 - see Test 3.4b)
+- `pitchClasses` is a subset of `[1, 2, 4, 6, 8, 9, 11]` - C#, D, E, F#, G#,
+  A, B. **Any pitch class outside that set is a failure**: it means notes
+  were written outside the requested scale
+- `suggestedScales` includes `"Db phrygian"` (the enharmonic spelling of C#)
+- `noteCount` is greater than 0 and `density` is well under 1
+
+**Verify in Bitwig:** Notes are in the clip and audibly in key. Note that a
+melodic track on an `init` preset will sound plain regardless of the notes -
+judge the pitches, not the patch
+
+A composite test: it exercises bar-to-beat conversion, bulk note writing, and
+scale-correct generation in one prompt, which is closer to real use than the
+single-operation tests above. The pitch-class assertion is the objective part
+and is the one to score; "dreamy" is not verifiable and should not be treated
+as pass/fail.
+
+---
+
 ## Phase 5: Euclidean Patterns
 
 ### Test 5.1: Create Euclidean Pattern (New Clip)
@@ -399,23 +660,79 @@ Create/update your config file with all tools enabled:
 
 ---
 
+### Test 6.4: Create With No Slot Selected
+
+**Human action:** Deselect any clip slot (click empty area)
+
+**Prompt:** "Create a new 4-beat clip on the cursor position"
+
+**Expected:**
+- `success: false`, `completed: 0`, `failed: 1`
+- Error message names the problem *and* both remedies, e.g. "No clip slot
+  selected. Select a slot in Bitwig or provide trackIndex/slotIndex
+  (1-based)."
+- No clip is created anywhere
+
+**Verify in Bitwig:** No new clip appeared on any track
+
+The point is that it refuses rather than guessing a target. This is the
+behaviour the Phase 2 write tools fail to match - they report success while
+skipping work. Treat this test as the reference for what a failed write
+should look like.
+
+---
+
 ## Cleanup
 
 **Human action:**
 1. Delete any clips created during testing
-2. Save the test project
-3. Close Bitwig if done testing
+2. Delete any tracks created during testing
+3. Reset `Test-1` … `Test-4` to defaults: volume `0.5407…`, pan centred,
+   `mute` / `solo` / `arm` all off. **Do this by hand in Bitwig** - volume and
+   pan cannot currently be reset through the tools (Tests 2.4 and 2.5)
+4. Save the test project
+5. Close Bitwig if done testing
+
+Step 3 matters more than it looks. A project left with a moved fader, an
+off-centre pan or an armed track is no longer a clean baseline, and the next
+run's Test 2.2 will disagree with its expected values for reasons that have
+nothing to do with the code.
 
 ---
 
 ## Test Results Summary
 
+Record the **takeover mode** used - Phase 2's volume result is meaningless
+without it (see Prerequisites).
+
 | Phase | Tests | Passed | Failed | Notes |
 |-------|-------|--------|--------|-------|
 | 1. Connection | 1 | | | |
-| 2. Project & Tracks | 5 | | | |
-| 3. Clips | 7 | | | |
-| 4. Notes | 10 | | | |
+| 2. Project & Tracks | 8 | | | |
+| 3. Clips | 9 | | | |
+| 4. Notes | 12 | | | |
 | 5. Euclidean | 2 | | | |
-| 6. Errors | 3 | | | |
-| **Total** | **28** | | | |
+| 6. Errors | 4 | | | |
+| **Total** | **36** | | | |
+
+### Known failures as of 2026-08-11
+
+These fail on current `main` and are expected to. They are recorded here so a
+run that reports them is not mistaken for a regression, and so a run that
+*passes* them is recognised as a real fix.
+
+| Test | What fails | Cause |
+|------|-----------|-------|
+| 2.3 | Track names dropped; `createdIndices` empty | `track.create` returns no index, so the rename and index push are both skipped |
+| 2.4 | `arm` cannot be set (nor `pan`) | Not exposed in the TS tool definition; the extension supports both |
+| 2.5 | Volume write discarded, reports success | `Parameter.set()` honours `Pickup` takeover; needs `setImmediately()` |
+| 4.11 | Off-beat positions truncated in `analysis.chords` | Floors the beat position instead of reporting it |
+
+All four report success while doing nothing or only part of the work, which
+is why every test above asserts on a **read-back** rather than on the write
+response. A green write response proves nothing on this codebase.
+
+Two smaller reporting gaps are documented inline rather than as failures,
+since they produce no wrong data: `set_clip_length` does not report which
+clip it changed (Test 3.6), and `get_clip_stats` does not report its own
+clip's coordinates (Test 3.6).
