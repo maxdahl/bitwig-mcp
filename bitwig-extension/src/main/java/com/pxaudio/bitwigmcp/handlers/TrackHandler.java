@@ -199,6 +199,11 @@ public class TrackHandler {
         obj.addProperty("index", index);
         obj.addProperty("name", track.name().get());
         obj.addProperty("type", track.trackType().get());
+        // Group this track sits in, or "top level". Bitwig allows duplicate
+        // track names, so a name alone does not identify a track - this is what
+        // makes one addressable by name at all.
+        obj.addProperty("group", extension.getGroupName(index));
+        obj.addProperty("isGroup", track.isGroup().get());
         obj.addProperty("volume", track.volume().get());
         obj.addProperty("pan", track.pan().get());
         obj.addProperty("mute", track.mute().get());

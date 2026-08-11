@@ -9,3 +9,9 @@ export {
   findEmptySlots,
   selectClipIfNeeded
 } from './clip-selection.js';
+export {
+  resolveTrack,
+  resolveDevice,
+  AddressError
+} from './addressing.js';
+export type { TrackInfo, DeviceInfo, ResolvedTrack, ResolvedDevice } from './addressing.js';

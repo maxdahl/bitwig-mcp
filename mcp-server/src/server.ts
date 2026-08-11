@@ -21,6 +21,11 @@ import { handleBatchGetNotes, handleBatchSetNotes, handleBatchClearNotes, handle
 import { handleGetClipStats } from './handlers/analysis.js';
 import { handleBatchCreateEuclidPattern } from './handlers/euclid.js';
 import { handleListDevices } from './handlers/devices.js';
+import {
+  handleListDeviceParams,
+  handleSetDeviceParam,
+  handleBatchSetDeviceParams
+} from './handlers/device-params.js';
 
 /** Handler type for tools that need HandlerContext */
 type ToolHandler = (ctx: HandlerContext) => Promise<ToolResult>;
@@ -33,6 +38,9 @@ function createToolRegistry(): Map<string, ToolHandler> {
 
     // Devices
     ['list_devices', handleListDevices],
+    ['list_device_params', handleListDeviceParams],
+    ['set_device_param', handleSetDeviceParam],
+    ['batch_set_device_params', handleBatchSetDeviceParams],
 
     // Tracks
     ['list_tracks', handleListTracks],

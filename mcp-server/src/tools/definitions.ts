@@ -40,6 +40,75 @@ export function createToolDefinitions(config: Config): Tool[] {
       }
     },
 
+    {
+      name: 'list_device_params',
+      description: 'Read a device\'s remote control parameters. Returns the device\'s currently selected parameter page (up to 8 controls with names, normalised values and displayed values) plus the names of its other pages, so you can see what else exists without fetching it. Pass page or pageIndex for a specific page, or allPages for every page (slower, and it moves the device through each page in Bitwig before putting it back). Address the track and device by name or by index - name survives arrangement edits, index does not.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          trackIndex: { type: 'integer', description: 'Track number, 1-based. Alternative to track' },
+          track: { type: 'string', description: 'Track name. Alternative to trackIndex. Fails if several tracks share the name - add group to disambiguate' },
+          group: { type: 'string', description: 'Group the track sits in, to disambiguate a duplicate name. Use "top level" for tracks outside any group' },
+          deviceIndex: { type: 'integer', description: 'Device position in the chain, 1-based. Alternative to device' },
+          device: { type: 'string', description: 'Device name. Alternative to deviceIndex' },
+          pageIndex: { type: 'integer', description: 'Parameter page, 1-based. Alternative to page' },
+          page: { type: 'string', description: 'Parameter page name, e.g. "Filter". Alternative to pageIndex' },
+          allPages: { type: 'boolean', description: 'Read every page instead of just the selected one. Default false' }
+        },
+        required: []
+      }
+    },
+    {
+      name: 'set_device_param',
+      description: 'Set one device parameter to a normalised value (0.0-1.0). The response reports the value read back afterwards and a confirmed flag - if confirmed is false the write was not observed and must not be treated as applied. Values are normalised only; the API offers no way to set a parameter from a displayed value like "4.10 kHz". Parameters live on pages of 8, so pass page to reach one that is not on the selected page.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          trackIndex: { type: 'integer', description: 'Track number, 1-based. Alternative to track' },
+          track: { type: 'string', description: 'Track name. Alternative to trackIndex' },
+          group: { type: 'string', description: 'Group the track sits in, to disambiguate a duplicate name. "top level" for tracks outside any group' },
+          deviceIndex: { type: 'integer', description: 'Device position in the chain, 1-based. Alternative to device' },
+          device: { type: 'string', description: 'Device name. Alternative to deviceIndex' },
+          pageIndex: { type: 'integer', description: 'Parameter page, 1-based. Alternative to page' },
+          page: { type: 'string', description: 'Parameter page name. Alternative to pageIndex' },
+          paramIndex: { type: 'integer', description: 'Parameter position on the page, 1-based. Alternative to param' },
+          param: { type: 'string', description: 'Parameter name, e.g. "Cutoff". Alternative to paramIndex' },
+          value: { type: 'number', description: 'Normalised value, 0.0 to 1.0' }
+        },
+        required: ['value']
+      }
+    },
+    {
+      name: 'batch_set_device_params',
+      description: 'Set several device parameters in one call. Each entry takes the same fields as set_device_param. The response reports completed, failed and unconfirmed counts separately - a write that was not observed counts as unconfirmed, not as completed-and-fine.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          params: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                trackIndex: { type: 'integer', description: 'Track number, 1-based' },
+                track: { type: 'string', description: 'Track name' },
+                group: { type: 'string', description: 'Group name, or "top level"' },
+                deviceIndex: { type: 'integer', description: 'Device position, 1-based' },
+                device: { type: 'string', description: 'Device name' },
+                pageIndex: { type: 'integer', description: 'Page, 1-based' },
+                page: { type: 'string', description: 'Page name' },
+                paramIndex: { type: 'integer', description: 'Parameter position on the page, 1-based' },
+                param: { type: 'string', description: 'Parameter name' },
+                value: { type: 'number', description: 'Normalised value, 0.0 to 1.0' }
+              },
+              required: ['value']
+            },
+            description: 'Parameter writes to apply, in order'
+          }
+        },
+        required: ['params']
+      }
+    },
+
     // MIDI Clip tools
     {
       name: 'transpose_clip',

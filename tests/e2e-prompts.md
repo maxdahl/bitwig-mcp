@@ -23,7 +23,8 @@ Create/update your config file with all tools enabled:
     "port": 8181,
     "cursorClipLengthBeats": 128,
     "scenes": 128,
-    "debugLogging": false
+    "debugLogging": false,
+    "paramDevices": 4
   },
   "mcp": {
     "selectionDelayMs": 400,
@@ -199,6 +200,10 @@ device on its own cannot show that.
   inventing a result
 - Index 6: `Master`, `type: "Master"`
 - Each track carries `volume`, `pan`, `mute`, `solo`, `arm` and `color`
+- Each track also carries `group` and `isGroup`. With no groups in the test
+  project, every `group` reads **`"top level"`** and every `isGroup` is
+  `false`. `group` is what makes a duplicate track name addressable, so it
+  must be present on every track, not only on grouped ones
 - `volume` and `pan` are normalised 0-1, **not** dB and not signed. Pan 0.5 is
   centre. Instrument tracks default to volume `0.5407…`; `Master` defaults to
   `0.7937…`, which is unity (0 dB)
@@ -386,6 +391,141 @@ index behaviour is not changing.
 
 **Human action after the test:** unmute, then delete the added track to get
 back to baseline
+
+---
+
+## Phase 2b: Device Parameters
+
+Needs the extension rebuilt and the controller reloaded - these tools do not
+exist in an older build. Track 1 must have a melodic instrument with remote
+controls (Polymer, FM-4, Polysynth all do).
+
+### Test 2.10: Read A Device's Parameters
+
+**Prompt:** "List the parameters of the first device on track 1"
+
+**Expected:**
+- `pageName`, `pageCount` and `pageNames` present - most Bitwig instruments
+  have several pages
+- `params` has up to 8 entries, each with `name`, `value` (0-1) and
+  `displayedValue` (e.g. `"4.10 kHz"`)
+- `paramIndex` and `pageIndex` are **1-based**
+- The response echoes `trackIndex`, `track`, `group`, `deviceIndex` and
+  `device` - what it actually resolved, not just what was asked for
+
+**Verify in Bitwig:** The parameter names match the device's currently visible
+remote controls page, and **the device is still on the page it was on** -
+reading must not move it
+
+---
+
+### Test 2.11: Read Another Page, Leave The Device Where It Was
+
+**Human action:** Note which parameter page the device on track 1 is showing
+
+**Prompt:** "Show me the parameters on the second page of the first device on
+track 1"
+
+**Expected:**
+- Parameters from that page, with its `pageName`
+
+**Verify in Bitwig:** The device is back on the page it started on. **Watch it
+while the call runs** - it will visibly flip to the other page and back, which
+is expected and is why reading restores the page.
+
+Switching pages is visible to the user (measured 2026-08-11), so a read that
+left the device somewhere else would quietly rearrange what someone is looking
+at. `allPages` does the same round trip once per page - try
+"show me every parameter page of the first device on track 1" and confirm it
+also ends where it started.
+
+---
+
+### Test 2.12: Set A Parameter, Confirmed By Read-Back
+
+**Prompt:** "Set the first device on track 1 so its first parameter is at 0.25"
+
+**Expected:**
+- `requested: 0.25`, `observed: 0.25`, **`confirmed: true`**
+- `valueBefore` shows what it was
+- `displayedValue` reflects the new value
+
+**Verify in Bitwig:** That control has visibly moved to roughly a quarter of
+its range
+
+**`confirmed` is the assertion, not `observed` alone.** A written value takes
+about 20ms to become readable, so the tool polls before answering. If
+`confirmed` is `false` the write was never observed and must not be treated as
+applied - that is a failure even though nothing errored.
+
+---
+
+### Test 2.13: A Duplicate Track Name Is Refused, Not Guessed
+
+**Human action:** Rename `Test-2` to `Test-1`, so two tracks share a name
+
+**Prompt:** "List the parameters of the first device on the track called
+Test-1"
+
+**Expected:**
+- An error, `ambiguous_track_name`, listing **both** candidates with their
+  `trackIndex` and `group`
+- **No parameters returned for either track**
+
+**Prompt 2:** "Then use the one at index 1"
+
+**Expected:** Parameters come back for track 1
+
+**Human action after the test:** Rename the track back to `Test-2`
+
+Bitwig allows duplicate track names, so a name is not an identifier. Picking
+one silently is the failure this test exists to prevent - and with a write
+tool, picking wrong means changing the wrong device's sound.
+
+---
+
+### Test 2.14: A Stale Index Is Caught When The Name Is Given Too
+
+**Prompt:** "List the parameters of device 1 on track 5, which is called FX 1"
+
+**Expected:**
+- Works, since track 5 really is `FX 1` - or a clean `device_not_found` if the
+  FX track has no devices, which is also a pass
+
+**Human action:** Add an instrument track, so `FX 1` moves from index 5 to 6
+
+**Prompt 2:** Repeat the exact same prompt
+
+**Expected:**
+- An error, `track_name_index_mismatch`, reporting the expected name `FX 1`
+  and the actual name at index 5
+
+**Human action after the test:** Delete the added track
+
+This is Test 2.9's hazard with the guard fitted. Index alone still silently
+addresses whatever moved into position - that has not changed and cannot.
+Passing the name *with* the index is what turns it into an error, and it is
+the reason both are accepted on every one of these tools.
+
+---
+
+### Test 2.15: Devices Past The Configured Limit Say So
+
+**Human action:** Put 5 devices on track 1 (`paramDevices` defaults to 4)
+
+**Prompt:** "List the parameters of the 5th device on track 1"
+
+**Expected:**
+- An error naming **`bitwig.paramDevices`** and saying to raise it and reload
+- **Not** an empty parameter list
+
+**Human action after the test:** Remove the extra devices
+
+Only the first `paramDevices` devices of each track get a remote controls
+page, because every page is 8 API objects created at load. The distinction
+that matters: "this device has no parameters" and "we did not create a page
+for this device" are different facts, and the second must never be reported as
+the first.
 
 ---
 

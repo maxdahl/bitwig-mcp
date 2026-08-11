@@ -16,6 +16,23 @@ public class BitwigMCPExtension extends ControllerExtension {
     private Project project;
     private TrackBank trackBank;
     private DeviceBank[] deviceBanks;
+
+    // Parent of each track, for disambiguating duplicate track names by group.
+    // Created with (0, 0) - no sends, no scenes - because only the name is ever
+    // read. A track with no parent reports "top level".
+    private Track[] parentTracks;
+
+    // Remote controls page per (track, device), for the first
+    // config.getParamDevices() devices of each track. Bitwig pages hold 8
+    // parameters; a device with more has several pages, reached by moving
+    // selectedPageIndex rather than by creating more objects.
+    private CursorRemoteControlsPage[][] devicePages;
+
+    /** Bitwig's remote control pages hold 8 parameters. */
+    public static final int PARAMS_PER_PAGE = 8;
+
+    /** Name reported for a track that sits outside any group. */
+    public static final String TOP_LEVEL_GROUP = "top level";
     private SceneBank sceneBank;
     private CursorTrack cursorTrack;
     private Clip cursorClip;
@@ -98,6 +115,8 @@ public class BitwigMCPExtension extends ControllerExtension {
 
         // Mark track bank values as interested
         deviceBanks = new DeviceBank[trackBank.getSizeOfBank()];
+        parentTracks = new Track[trackBank.getSizeOfBank()];
+        devicePages = new CursorRemoteControlsPage[trackBank.getSizeOfBank()][config.getParamDevices()];
         for (int i = 0; i < trackBank.getSizeOfBank(); i++) {
             Track track = trackBank.getItemAt(i);
             track.exists().markInterested();
@@ -110,6 +129,14 @@ public class BitwigMCPExtension extends ControllerExtension {
             track.arm().markInterested();
             track.trackType().markInterested();
             track.color().markInterested();
+            track.isGroup().markInterested();
+
+            // Parent track, used to disambiguate duplicate track names.
+            // (0, 0) because nothing but the name is read from it.
+            Track parent = track.createParentTrack(0, 0);
+            parent.exists().markInterested();
+            parent.name().markInterested();
+            parentTracks[i] = parent;
 
             // Mark clip launcher slots
             ClipLauncherSlotBank slotBank = track.clipLauncherSlotBank();
@@ -147,6 +174,25 @@ public class BitwigMCPExtension extends ControllerExtension {
                 device.isNested().markInterested();
             }
             deviceBanks[i] = deviceBank;
+
+            // Remote controls pages for the first paramDevices devices. Verified
+            // 2026-08-11: these work on bank devices, no selection needed.
+            for (int k = 0; k < config.getParamDevices() && k < deviceBank.getSizeOfBank(); k++) {
+                CursorRemoteControlsPage page =
+                        deviceBank.getItemAt(k).createCursorRemoteControlsPage(PARAMS_PER_PAGE);
+                page.getName().markInterested();
+                page.pageCount().markInterested();
+                page.pageNames().markInterested();
+                page.selectedPageIndex().markInterested();
+                for (int p = 0; p < PARAMS_PER_PAGE; p++) {
+                    RemoteControl control = page.getParameter(p);
+                    control.exists().markInterested();
+                    control.name().markInterested();
+                    control.value().markInterested();
+                    control.displayedValue().markInterested();
+                }
+                devicePages[i][k] = page;
+            }
 
             // Observer for slot selection on this track
             // This catches clip selection on ANY track, not just cursorTrack
@@ -205,6 +251,41 @@ public class BitwigMCPExtension extends ControllerExtension {
 
     public TrackBank getTrackBank() {
         return trackBank;
+    }
+
+    /**
+     * Name of the group a track sits in, or "top level" when it has no parent.
+     * Used to disambiguate duplicate track names - Bitwig allows them.
+     */
+    public String getGroupName(int trackIndex) {
+        if (parentTracks == null || trackIndex < 0 || trackIndex >= parentTracks.length) {
+            return TOP_LEVEL_GROUP;
+        }
+        Track parent = parentTracks[trackIndex];
+        if (parent == null || !parent.exists().get()) {
+            return TOP_LEVEL_GROUP;
+        }
+        String name = parent.name().get();
+        return (name == null || name.isEmpty()) ? TOP_LEVEL_GROUP : name;
+    }
+
+    /**
+     * Remote controls page for a device, or null when the track/device is out
+     * of range. Null for a device beyond config.paramDevices is a limit, not an
+     * absence - callers must say which, rather than reporting no parameters.
+     */
+    public CursorRemoteControlsPage getDevicePage(int trackIndex, int deviceIndex) {
+        if (devicePages == null || trackIndex < 0 || trackIndex >= devicePages.length) {
+            return null;
+        }
+        if (deviceIndex < 0 || deviceIndex >= devicePages[trackIndex].length) {
+            return null;
+        }
+        return devicePages[trackIndex][deviceIndex];
+    }
+
+    public int getParamDeviceLimit() {
+        return config.getParamDevices();
     }
 
     public DeviceBank getDeviceBank(int trackIndex) {

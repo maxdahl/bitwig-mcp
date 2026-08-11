@@ -33,6 +33,14 @@ public class ConfigReader {
     // happened - enough to push real output out of Bitwig's console scrollback.
     private boolean debugLogging = false;
 
+    // How many devices per track get a remote controls page. Every page is 8
+    // parameter objects created during init(), so this multiplies:
+    // tracks x paramDevices x 8. Measured 2026-08-11 - 128 pages cost 15ms of
+    // a 70ms init loop, so 4 devices per track is roughly 60ms.
+    // Devices past this limit are still listed; asking for their parameters
+    // fails with an error naming this setting, rather than reporting none.
+    private int paramDevices = 4;
+
     // Calculated values
     private double stepSize;
     private int clipSteps;
@@ -70,6 +78,7 @@ public class ConfigReader {
                 if (bitwig.has("scenes")) scenes = bitwig.get("scenes").getAsInt();
                 if (bitwig.has("devices")) devices = bitwig.get("devices").getAsInt();
                 if (bitwig.has("debugLogging")) debugLogging = bitwig.get("debugLogging").getAsBoolean();
+                if (bitwig.has("paramDevices")) paramDevices = bitwig.get("paramDevices").getAsInt();
             }
 
             // Calculate derived values
@@ -79,7 +88,7 @@ public class ConfigReader {
             System.out.println("[BitwigMCP] Config loaded: port=" + port +
                 ", gridResolution=" + gridResolution + ", stepSize=" + stepSize +
                 ", cursorClipLengthBeats=" + cursorClipLengthBeats + ", clipSteps=" + clipSteps +
-                ", scenes=" + scenes + ", debugLogging=" + debugLogging);
+                ", scenes=" + scenes + ", debugLogging=" + debugLogging + ", paramDevices=" + paramDevices);
 
         } catch (Exception e) {
             System.err.println("[BitwigMCP] Failed to read config: " + e.getMessage() + ", using defaults");
@@ -120,4 +129,5 @@ public class ConfigReader {
     public int getClipKeys() { return clipKeys; }
     public int getDevices() { return devices; }
     public boolean isDebugLogging() { return debugLogging; }
+    public int getParamDevices() { return paramDevices; }
 }
