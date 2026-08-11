@@ -445,6 +445,124 @@ back to baseline
 
 ---
 
+### Test 2.9b: Reorder - Indices Follow The Arrangement
+
+Index behaviour is confirmed for **insert** (2.7) and **delete** (2.8), both
+of which shift indices. Reorder has never been tested. **Most of this test is
+an observation to record, not a pass/fail** - nothing below is known.
+
+Back at the baseline layout: `Test-1` … `Test-4`, `FX 1` at 5, `Master` at 6.
+
+**Prompt 1:** "List all tracks" - note the order
+
+**Human action:** In Bitwig, drag `Test-3` above `Test-1`, so the visual order
+becomes `Test-3`, `Test-1`, `Test-2`, `Test-4`
+
+**Prompt 2:** "List all tracks again"
+
+**Record, then decide:**
+- Does the index order follow the new visual order, so `Test-3` is now index
+  1? That is the expected answer and would mean indices are positional in the
+  arrangement, exactly like insert and delete
+- Or does `Test-3` keep index 3, meaning the bank has an order of its own that
+  the arrangement does not drive?
+
+**The failure that matters:** if indices follow the arrangement, then dragging
+a track - a purely visual action with no dialog and no undo prompt - silently
+repoints every cached index. That is Test 2.9's hazard triggered by *moving*
+something rather than adding it, and it is far easier to do by accident.
+
+**Prompt 3:** "Mute track 1"
+
+**Verify in Bitwig:** whichever track is *now* at index 1 gets muted. Record
+which track that was, and whether it matches what prompt 2 reported.
+
+**Human action after the test:** drag `Test-3` back, unmute whatever got
+muted, and confirm with "list all tracks" that the baseline order is restored
+
+---
+
+### Test 2.9c: Tracks Inside A Group
+
+The track bank is created with `hasFlatTrackList=true`, so tracks nested in a
+group are expected to appear in the flat list alongside everything else. Never
+tested. This also exercises the `group` field that name addressing depends on
+(see 2.13), which has never run against Bitwig.
+
+**Human action:** Select `Test-1` and `Test-2` in Bitwig and group them
+(right-click → Group Tracks, or Ctrl+G). Name the group `Synths`
+
+**Prompt 1:** "List all tracks"
+
+**Assert** - this is our code, so these are real expectations:
+- `Test-1` and `Test-2` still appear as tracks in their own right
+- Both report **`group: "Synths"`**
+- The group track `Synths` itself appears, with **`isGroup: true`** and
+  `group: "top level"`
+- Every other track still reports `group: "top level"`
+
+**Record** - this is Bitwig's behaviour and is unknown:
+- Where the group track sits relative to its children, and what indices the
+  children get
+- What `type` the group track reports
+- Whether the total count grew by exactly one (the group track) or by more
+
+**Human action:** Collapse the `Synths` group in Bitwig
+
+**Prompt 2:** "List all tracks again"
+
+**The question this test exists for:** do the collapsed children disappear
+from the list, and do the indices below them shift up? If so, **collapsing a
+group - a purely cosmetic click - silently repoints every index below it**,
+which is worse than the reorder case because nothing about it looks like an
+edit at all. Record the answer either way.
+
+**Human action:** Expand the group again, then run prompt 1 once more and
+confirm the list matches what it reported the first time
+
+---
+
+### Test 2.9d: Duplicate Names In Different Groups
+
+Depends on 2.9c's group existing. This is the case name addressing was
+designed for, end to end.
+
+**Human action:** With the `Synths` group in place, rename the track inside it
+to `Bass`, and rename `Test-4` (outside the group) to `Bass` as well
+
+**Prompt 1:** "Mute the track called Bass"
+
+**Expected:**
+- An error, `ambiguous_track_name`, listing both candidates - one with
+  `group: "Synths"`, one with `group: "top level"`
+- **Neither track is muted.** Check both
+
+**Prompt 2:** "Mute the Bass in the Synths group"
+
+**Expected:**
+- Only the grouped track is muted
+
+**Verify in Bitwig:** the `Bass` inside `Synths` is muted, the top-level
+`Bass` is not
+
+**Prompt 3:** "Delete the track called Bass"
+
+**Expected:**
+- The same `ambiguous_track_name` error
+- **Both tracks still exist.** Check in Bitwig before continuing
+
+Delete resolves every name against one snapshot *before* removing anything, so
+an ambiguous name in a batch aborts the whole call rather than taking the
+tracks it did understand. A half-applied delete cannot be undone from here.
+
+**Human action after prompt 3:** confirm with "list all tracks" that nothing
+was deleted
+
+**Human action after the test:** rename both tracks back, ungroup `Synths`,
+unmute everything, and confirm the baseline with "list all tracks"
+
+---
+
 ## Phase 2b: Device Parameters
 
 Needs the extension rebuilt and the controller reloaded - these tools do not

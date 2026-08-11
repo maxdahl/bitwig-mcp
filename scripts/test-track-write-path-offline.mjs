@@ -10,7 +10,7 @@
  * master tracks rather than last.
  */
 import {
-  handleBatchCreateTracks, handleBatchSetTrackProperties
+  handleBatchCreateTracks, handleBatchSetTrackProperties, handleBatchDeleteTracks
 } from '/home/max/workspace/programming/bitwig/bitwig-mcp/mcp-server/dist/handlers/tracks.js';
 
 const SETTLE_MS = 20;
@@ -58,6 +58,9 @@ function makeBridge({ tracks, settleMs = SETTLE_MS, renameWorks = true, createWo
         case 'track.setVolume': case 'track.setPan': case 'track.setMute':
         case 'track.setSolo': case 'track.setArm':
           return { success: true };
+        case 'track.delete':
+          state.tracks.splice(p.index, 1);
+          return { success: true };
         default:
           throw new Error(`fake bridge: unexpected ${method}`);
       }
@@ -66,10 +69,18 @@ function makeBridge({ tracks, settleMs = SETTLE_MS, renameWorks = true, createWo
 }
 
 const BASE_TRACKS = [
-  { name: 'Test-1', type: 'Instrument' },
-  { name: 'Test-2', type: 'Instrument' },
-  { name: 'FX 1', type: 'Effect' },
-  { name: 'Master', type: 'Master' }
+  { name: 'Test-1', type: 'Instrument', group: 'top level' },
+  { name: 'Test-2', type: 'Instrument', group: 'top level' },
+  { name: 'FX 1', type: 'Effect', group: 'top level' },
+  { name: 'Master', type: 'Master', group: 'top level' }
+];
+
+// Two tracks called Bass, one in a group - the case name addressing exists for
+const DUPLICATE_TRACKS = [
+  { name: 'Bass', type: 'Instrument', group: 'Synths' },
+  { name: 'Lead', type: 'Instrument', group: 'Synths' },
+  { name: 'Bass', type: 'Instrument', group: 'top level' },
+  { name: 'Master', type: 'Master', group: 'top level' }
 ];
 
 const run = async (handler, args, overrides = {}) => {
@@ -166,6 +177,78 @@ const check = (label, ok, detail = '') => {
   const arm = bridge.state.sent.find(s => s.method === 'track.setArm');
   check('  ...with the 1-based index converted to 0-based', arm.p.index === 0,
     `index=${arm.p.index}`);
+}
+
+// --- name addressing on the track tools ----------------------------------
+{
+  const { bridge } = await run(handleBatchSetTrackProperties, {
+    tracks: [{ track: 'FX 1', mute: true }]
+  });
+  const mute = bridge.state.sent.find(s => s.method === 'track.setMute');
+  check('a track can be addressed by name', mute?.p.index === 2, `index=${mute?.p.index}`);
+}
+{
+  const { data } = await run(handleBatchSetTrackProperties, {
+    tracks: [{ track: 'Bass', mute: true }]
+  }, { tracks: DUPLICATE_TRACKS });
+  check('a duplicate name is refused, not picked',
+    data.failed === 1 && data.errors[0].error.error === 'ambiguous_track_name',
+    JSON.stringify(data.errors?.[0]?.error?.matches));
+}
+{
+  const { bridge, data } = await run(handleBatchSetTrackProperties, {
+    tracks: [{ track: 'Bass', group: 'Synths', mute: true }]
+  }, { tracks: DUPLICATE_TRACKS });
+  const mute = bridge.state.sent.find(s => s.method === 'track.setMute');
+  check('group disambiguates it', mute?.p.index === 0 && data.completed === 1,
+    `index=${mute?.p.index}`);
+  check('  ...and the response says which track it touched',
+    data.applied[0].track === 'Bass' && data.applied[0].group === 'Synths',
+    JSON.stringify(data.applied));
+}
+{
+  const { data, bridge } = await run(handleBatchSetTrackProperties, {
+    tracks: [{ index: 1, track: 'FX 1', mute: true }]
+  });
+  check('index and name that disagree is an error',
+    data.failed === 1 && data.errors[0].error.error === 'track_name_index_mismatch');
+  check('  ...and nothing was written', !bridge.state.sent.some(s => s.method === 'track.setMute'));
+}
+
+// --- delete by name: all-or-nothing --------------------------------------
+{
+  const { data, bridge } = await run(handleBatchDeleteTracks, {
+    tracks: [{ track: 'Test-1' }, { track: 'FX 1' }]
+  });
+  check('delete by name removes the right tracks',
+    bridge.state.tracks.map(t => t.name).join(',') === 'Test-2,Master',
+    bridge.state.tracks.map(t => t.name).join(','));
+  check('  ...and reports what it targeted', data.deleted?.length === 2,
+    JSON.stringify(data.deleted));
+}
+{
+  const { data, bridge } = await run(handleBatchDeleteTracks, {
+    tracks: [{ track: 'Lead' }, { track: 'Bass' }]
+  }, { tracks: DUPLICATE_TRACKS });
+  check('an ambiguous name aborts the WHOLE delete',
+    bridge.state.tracks.length === DUPLICATE_TRACKS.length,
+    `${bridge.state.tracks.length} tracks left`);
+  check('  ...deleting nothing, and saying so', data.error === 'ambiguous_track_name',
+    JSON.stringify(data).slice(0, 80));
+}
+{
+  const { data, bridge } = await run(handleBatchDeleteTracks, {
+    tracks: [{ track: 'Test-1' }, { index: 1 }]
+  });
+  check('naming the same track twice aborts the delete',
+    data.error === 'duplicate_track_in_request' && bridge.state.tracks.length === 4,
+    `${bridge.state.tracks.length} tracks left`);
+}
+{
+  const { bridge } = await run(handleBatchDeleteTracks, { trackIndices: [1, 2, 3] });
+  check('deleting by index still works, descending, no wrong targets',
+    bridge.state.tracks.map(t => t.name).join(',') === 'Master',
+    bridge.state.tracks.map(t => t.name).join(','));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
