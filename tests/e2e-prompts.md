@@ -92,23 +92,37 @@ Step 8 matters more than it looks. A previous session left `Test-1` at volume
 0.772, `Test-2` panned and soloed and `Test-3` armed, and Test 2.2 asserts the
 defaults - so a stale project fails a test that has nothing wrong with it.
 
-### Controller takeover mode - affects Phase 2 results
+### Controller takeover mode - the theory below was measured and does not hold
 
-**Set the Bitwig controller takeover mode to `Pickup` before running Phase
-2.** Settings -> Controllers -> Bitwig MCP Bridge.
+This section used to instruct setting takeover to `Pickup` and claimed that
+`SettableRangedValue.set()` is silently discarded under it, taking volume,
+pan and every future device parameter with it. **Measured on 2026-08-11 and
+contradicted.** Kept rather than deleted, because the claim is written into
+Test 2.5 and into two notes, and a reader needs to know it was tested.
 
-This is not arbitrary. Bitwig's `SettableRangedValue.set()` respects the
-takeover strategy, so any value written through it (track volume, track pan,
-and later device parameters - everything backed by a `Parameter`) is silently
-discarded under `Pickup` until an incoming value passes through the current
-one. A single API call is one discrete value and never passes through
-anything, so the write vanishes and the tool still reports success.
+What was measured, with takeover confirmed set to `Pickup`:
 
-Under `Direct` takeover the same writes apply normally and the tests pass.
-That means **volume and pan tests only prove anything when takeover is
-`Pickup`** - running them under `Direct` produces a green result that says
-nothing about whether the bug is fixed. Record which mode was used in the
-results file.
+- `track.volume().set(...)` - the exact call `TrackHandler.setTrackVolume`
+  makes - **landed in 20ms**, confirmed by reading the value back.
+- The same write with `setImmediately()` landed in 21ms. No difference.
+- A device remote control written with `set()` landed in 21ms, likewise.
+
+Why the theory was wrong: takeover is a property of a **hardware control
+bound to a parameter**, not of the parameter. Bitwig's own JavaDoc for
+`AbsoluteHardwareControl.disableTakeOver()` describes it as deciding whether
+that control "should immediately take over the parameter it is bound to
+rather than respecting the user's current take over mode". This extension
+creates no hardware controls and no bindings, so nothing it writes is
+mediated by takeover in either mode.
+
+**Consequence: whatever made a volume write vanish has not been explained.**
+Takeover is ruled out; no replacement cause has been found. The TypeScript
+path was re-read and its index conversion looks correct. If Test 2.5 still
+fails, it needs diagnosing from scratch - do not reach for `setImmediately()`
+as the fix, because it is not the difference.
+
+Takeover mode no longer needs setting before a run. Still record which mode
+was used, until Test 2.5 has been re-run and its result understood.
 
 ---
 
@@ -238,7 +252,8 @@ writable. The same is true of `pan`. Mute and solo do work.
 
 ### Test 2.5: Set Track Volume (read-back required)
 
-**Human action:** Confirm takeover mode is `Pickup` (see Prerequisites)
+**Human action:** Note which takeover mode is set, and record it with the
+result
 
 **Prompt:** "Set track 1 volume to 0.3, then read it back and tell me the value"
 
@@ -248,15 +263,28 @@ writable. The same is true of `pan`. Mute and solo do work.
 
 **Verify in Bitwig:** Track 1's fader has visibly moved
 
-**Known failure (2026-08-11):** the write is discarded and the volume stays
-at its previous value, while the call reports `success: true`. Cause is the
-`Pickup` takeover strategy described in the Prerequisites;
-`TrackHandler.setTrackVolume` calls `Parameter.set()`, which honours takeover.
-The fix is `setImmediately()`.
+**Status as of 2026-08-11: unresolved, and the recorded cause was wrong.**
+The failure logged here was a write reported as `success: true` while the
+volume stayed put. It was attributed to the `Pickup` takeover strategy and
+`Parameter.set()`, with `setImmediately()` as the fix.
 
-**This test only means something under `Pickup` takeover.** Under `Direct` it
-passes whether or not the bug is fixed. The read-back is the whole point -
-never assert on the write response alone.
+That was measured directly under `Pickup` and did not reproduce:
+`track.volume().set(...)` landed in 20ms, and `setImmediately()` was no
+different. See the takeover section in the Prerequisites for the evidence and
+for why takeover could never have been the cause.
+
+So **run this test as a genuine open question**, not as a known failure with a
+known fix. Two outcomes worth distinguishing:
+
+- It passes - the original observation was mistaken or the conditions
+  differed. Record what mode and what project state, and retire the failure
+  note.
+- It fails - there is a real bug with no known cause. Do not apply
+  `setImmediately()`; it makes no difference here and would only hide
+  whatever is actually happening.
+
+The read-back is the whole point either way - never assert on the write
+response alone.
 
 ---
 
