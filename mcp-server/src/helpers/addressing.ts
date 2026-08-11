@@ -48,6 +48,12 @@ export class AddressError extends Error {
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Read the track bank. Exported so a batch can resolve everything against one snapshot. */
+export async function listTracks(client: DAWClient): Promise<TrackInfo[]> {
+  const result = await client.send('track.list', {}) as { tracks?: TrackInfo[] } | TrackInfo[];
+  return Array.isArray(result) ? result : (result.tracks ?? []);
+}
+
 /**
  * Resolve a track from `trackIndex`, or from `track` plus optional `group`.
  *
@@ -57,9 +63,13 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  */
 export async function resolveTrack(
   client: DAWClient,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  snapshot?: TrackInfo[]
 ): Promise<ResolvedTrack> {
-  const wantedIndex = args.trackIndex as number | undefined;
+  // `index` is accepted alongside `trackIndex` because the track tools spell it
+  // one way and the device tools the other. An agent mixing them up should not
+  // be punished for a naming inconsistency that is ours, not theirs.
+  const wantedIndex = (args.trackIndex ?? args.index) as number | undefined;
   const wantedName = args.track as string | undefined;
   const wantedGroup = args.group as string | undefined;
 
@@ -70,8 +80,10 @@ export async function resolveTrack(
     });
   }
 
-  const result = await client.send('track.list', {}) as { tracks: TrackInfo[] };
-  const tracks = result.tracks ?? [];
+  // A caller resolving several addresses at once passes one snapshot, so every
+  // name is resolved against the same list. Resolving them one at a time would
+  // read a list that its own earlier operations had already changed.
+  const tracks = snapshot ?? await listTracks(client);
 
   if (wantedIndex !== undefined) {
     const internal = toInternal(wantedIndex);

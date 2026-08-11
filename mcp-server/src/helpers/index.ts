@@ -10,6 +10,7 @@ export {
   selectClipIfNeeded
 } from './clip-selection.js';
 export {
+  listTracks,
   resolveTrack,
   resolveDevice,
   AddressError

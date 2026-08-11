@@ -453,7 +453,10 @@ export function createToolDefinitions(config: Config): Tool[] {
             items: {
               type: 'object',
               properties: {
-                index: { type: 'integer', description: 'Track number, 1-based' },
+                index: { type: 'integer', description: 'Track number, 1-based. Alternative to track' },
+                trackIndex: { type: 'integer', description: 'Alias for index, accepted so the device tools and track tools can be addressed the same way' },
+                track: { type: 'string', description: 'Track name. Alternative to index. Fails if several tracks share the name - add group to disambiguate. Giving both index and track checks them against each other and errors if they disagree' },
+                group: { type: 'string', description: 'Group the track sits in, to disambiguate a duplicate name. Use "top level" for tracks outside any group' },
                 name: { type: 'string', description: 'New track name' },
                 volume: { type: 'number', description: 'Volume (0.0 to 1.0). 0.7937 is unity / 0 dB' },
                 pan: { type: 'number', description: 'Pan (0.0 to 1.0), 0.5 is centre. Note the scale: track pan is 0-1, note pan is -1 to 1' },
@@ -471,17 +474,29 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_delete_tracks',
-      description: 'Delete multiple tracks in one call. Deletes in reverse order to preserve indices. Replaces bitwig_delete_track.',
+      description: 'Delete multiple tracks in one call, by index or by name. Deletes in reverse index order so each removal cannot shift the position of one still to come. Addressing by name is safer: every name is resolved against a single snapshot BEFORE anything is deleted, and an ambiguous or unknown name aborts the whole call with nothing removed. The response reports which tracks were targeted.',
       inputSchema: {
         type: 'object',
         properties: {
           trackIndices: {
             type: 'array',
             items: { type: 'integer' },
-            description: 'Array of track numbers, 1-based'
+            description: 'Array of track numbers, 1-based. Alternative to tracks'
+          },
+          tracks: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                index: { type: 'integer', description: 'Track number, 1-based' },
+                track: { type: 'string', description: 'Track name' },
+                group: { type: 'string', description: 'Group the track sits in, or "top level"' }
+              }
+            },
+            description: 'Tracks to delete, addressed by name or index. Alternative to trackIndices'
           }
         },
-        required: ['trackIndices']
+        required: []
       }
     }
   ];

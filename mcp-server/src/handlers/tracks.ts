@@ -3,7 +3,8 @@
  */
 
 import { HandlerContext, ToolResult, successResult, errorResult } from './types.js';
-import { toInternal, toUser } from '../helpers/index.js';
+import { toInternal, toUser, listTracks, resolveTrack, AddressError } from '../helpers/index.js';
+import type { TrackInfo } from '../helpers/index.js';
 
 /** Handle list_tracks */
 export async function handleListTracks(ctx: HandlerContext): Promise<ToolResult> {
@@ -34,18 +35,7 @@ const SETTLE_POLL_MS = 5;
 /** Give up waiting after this long. Measured settle is ~20ms. */
 const SETTLE_TIMEOUT_MS = 500;
 
-interface ListedTrack {
-  index: number;
-  name: string;
-  type: string;
-}
-
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-async function listTracks(client: HandlerContext['client']): Promise<ListedTrack[]> {
-  const result = await client.send('track.list', {}) as { tracks?: ListedTrack[] } | ListedTrack[];
-  return Array.isArray(result) ? result : (result.tracks ?? []);
-}
 
 /**
  * Where a newly created track landed, by comparing the bank before and after.
@@ -58,7 +48,7 @@ async function listTracks(client: HandlerContext['client']): Promise<ListedTrack
  * Returns null when the lists do not differ by exactly one inserted track,
  * rather than guessing an index that would then be used to rename something.
  */
-function findInsertedIndex(before: ListedTrack[], after: ListedTrack[]): number | null {
+function findInsertedIndex(before: TrackInfo[], after: TrackInfo[]): number | null {
   if (after.length !== before.length + 1) {
     return null;
   }
@@ -73,8 +63,8 @@ function findInsertedIndex(before: ListedTrack[], after: ListedTrack[]): number 
 /** Wait for the bank to show one more track than it did, or give up */
 async function waitForNewTrack(
   client: HandlerContext['client'],
-  before: ListedTrack[]
-): Promise<ListedTrack[] | null> {
+  before: TrackInfo[]
+): Promise<TrackInfo[] | null> {
   const start = Date.now();
   let after = await listTracks(client);
   while (after.length !== before.length + 1 && Date.now() - start < SETTLE_TIMEOUT_MS) {
@@ -193,7 +183,10 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
   const { client, args } = ctx;
 
   const tracks = args.tracks as Array<{
-    index: number;
+    index?: number;
+    trackIndex?: number;
+    track?: string;
+    group?: string;
     name?: string;
     volume?: number;
     pan?: number;
@@ -201,14 +194,27 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
     solo?: boolean;
     arm?: boolean;
   }>;
-  const errors: Array<{ index: number; error: string }> = [];
+  const errors: Array<{ index: number; error: unknown }> = [];
+  const applied: Array<{ trackIndex: number; track: string; group: string }> = [];
   let completed = 0;
+
+  // One snapshot for the whole batch. Nothing here changes track positions, so
+  // re-reading per item would only add calls - and would differ mid-batch if
+  // someone moved a track in the DAW while it ran.
+  const snapshot = await listTracks(client);
 
   for (let i = 0; i < tracks.length; i++) {
     const track = tracks[i];
-    // Convert 1-based user input to 0-based internal
-    const internalIndex = toInternal(track.index);
     try {
+      // Accepts index, trackIndex, or a name with an optional group. Giving an
+      // index and a name together checks them against each other.
+      const resolved = await resolveTrack(client, track as Record<string, unknown>, snapshot);
+      const internalIndex = resolved.trackIndex;
+      applied.push({
+        trackIndex: toUser(internalIndex),
+        track: resolved.name,
+        group: resolved.group
+      });
       if (track.name !== undefined) {
         await client.send('track.setName', { index: internalIndex, name: track.name });
       }
@@ -233,7 +239,13 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
       }
       completed++;
     } catch (e) {
-      errors.push({ index: i, error: e instanceof Error ? e.message : String(e) });
+      // Address failures keep their structure - an ambiguous name has to come
+      // back with its candidates, not flattened into a sentence
+      errors.push({
+        index: i,
+        error: e instanceof AddressError ? e.payload
+          : e instanceof Error ? e.message : String(e)
+      });
     }
   }
 
@@ -241,6 +253,8 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
     success: errors.length === 0,
     completed,
     failed: errors.length,
+    // Which tracks were actually touched, resolved from whatever address was given
+    applied,
     ...(errors.length > 0 && { errors })
   });
 }
@@ -249,12 +263,54 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
 export async function handleBatchDeleteTracks(ctx: HandlerContext): Promise<ToolResult> {
   const { client, args } = ctx;
 
-  const trackIndices = args.trackIndices as number[];
+  const trackIndices = args.trackIndices as number[] | undefined;
+  const trackNames = args.tracks as Array<{ index?: number; track?: string; group?: string }> | undefined;
   const errors: Array<{ index: number; error: string }> = [];
   let completed = 0;
 
-  // Convert 1-based user input to 0-based internal, then sort in descending order
-  const internalIndices = trackIndices.map(toInternal);
+  let internalIndices: number[];
+  const resolved: Array<{ trackIndex: number; name: string; group: string }> = [];
+
+  if (trackNames && trackNames.length > 0) {
+    // Resolve everything before deleting anything. A half-applied delete
+    // cannot be undone from here, so an ambiguous or missing name has to stop
+    // the whole call rather than take the tracks it did understand.
+    const snapshot = await listTracks(client);
+    try {
+      for (const entry of trackNames) {
+        const track = await resolveTrack(client, entry as Record<string, unknown>, snapshot);
+        resolved.push({ trackIndex: track.trackIndex, name: track.name, group: track.group });
+      }
+    } catch (error) {
+      if (error instanceof AddressError) {
+        return errorResult(JSON.stringify({
+          ...error.payload,
+          deleted: 0,
+          message_detail: 'Nothing was deleted - every track is resolved before any is removed'
+        }, null, 2));
+      }
+      throw error;
+    }
+
+    const seen = new Set<number>();
+    const duplicates = resolved.filter(r => seen.size === seen.add(r.trackIndex).size);
+    if (duplicates.length > 0) {
+      return errorResult(JSON.stringify({
+        error: 'duplicate_track_in_request',
+        message: 'The same track was named more than once. Nothing was deleted.',
+        duplicates: duplicates.map(d => ({ trackIndex: toUser(d.trackIndex), name: d.name }))
+      }, null, 2));
+    }
+
+    internalIndices = resolved.map(r => r.trackIndex);
+  } else if (trackIndices && trackIndices.length > 0) {
+    // Convert 1-based user input to 0-based internal
+    internalIndices = trackIndices.map(toInternal);
+  } else {
+    return errorResult('Give either trackIndices (array of 1-based numbers) or tracks (array of {track, group} names)');
+  }
+
+  // Descending, so each delete cannot shift the position of one still to come
   const sortedIndices = [...internalIndices].sort((a, b) => b - a);
 
   for (let i = 0; i < sortedIndices.length; i++) {
@@ -271,6 +327,10 @@ export async function handleBatchDeleteTracks(ctx: HandlerContext): Promise<Tool
     success: errors.length === 0,
     completed,
     failed: errors.length,
+    // What was actually targeted, so a caller can check it deleted what it meant
+    ...(resolved.length > 0 && {
+      deleted: resolved.map(r => ({ trackIndex: toUser(r.trackIndex), name: r.name, group: r.group }))
+    }),
     ...(errors.length > 0 && { errors })
   });
 }
