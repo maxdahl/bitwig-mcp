@@ -417,7 +417,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     // Batch track operations
     {
       name: 'batch_create_tracks',
-      description: 'Create multiple tracks in one call. Replaces bitwig_create_track.',
+      description: 'Create multiple tracks in one call. Returns createdIndices (1-based) and a created array reporting each track\'s final name. A requested name is applied in a second step and read back: if nameConfirmed is false the track exists but is not named as asked, and the call reports success: false rather than hiding it.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -444,7 +444,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_set_track_properties',
-      description: 'Set properties on multiple tracks in one call. Replaces set_track_name, set_track_volume, set_track_mute, set_track_solo.',
+      description: 'Set properties on multiple tracks in one call: name, volume, pan, mute, solo, arm. Write responses are not evidence - read back with list_tracks to confirm a value actually changed.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -455,9 +455,11 @@ export function createToolDefinitions(config: Config): Tool[] {
               properties: {
                 index: { type: 'integer', description: 'Track number, 1-based' },
                 name: { type: 'string', description: 'New track name' },
-                volume: { type: 'number', description: 'Volume (0.0 to 1.0)' },
+                volume: { type: 'number', description: 'Volume (0.0 to 1.0). 0.7937 is unity / 0 dB' },
+                pan: { type: 'number', description: 'Pan (0.0 to 1.0), 0.5 is centre. Note the scale: track pan is 0-1, note pan is -1 to 1' },
                 mute: { type: 'boolean', description: 'Mute state' },
-                solo: { type: 'boolean', description: 'Solo state' }
+                solo: { type: 'boolean', description: 'Solo state. Additive - soloing a track does not clear other solos' },
+                arm: { type: 'boolean', description: 'Record arm state' }
               },
               required: ['index']
             },

@@ -228,6 +228,7 @@ device on its own cannot show that.
 **Expected:**
 - 2 tracks created, `completed: 2`, `failed: 0`
 - `createdIndices` is `[5, 6]` - **populated, not an empty array**
+- `created` reports each track with `nameConfirmed: true`
 - A follow-up "list all tracks" shows 8 tracks, with index 5 named
   **`Created-1`** and index 6 named **`Created-2`**
 - `FX 1` has moved from index 5 to index 7, and `Master` from 6 to 8
@@ -235,13 +236,18 @@ device on its own cannot show that.
 **Verify in Bitwig:** Two new tracks appear after `Test-4` and before `FX 1`,
 carrying the requested names
 
-**Known failure (2026-08-11):** both name assignment and `createdIndices`
-fail. Tracks are created as `Inst 6` / `Inst 7` and `createdIndices` comes
-back `[]`, while the call still reports `success: true`. Root cause: the Java
-`track.create` handler returns no index, and the TypeScript handler guards
-*both* the index push and the follow-up rename on having that index. Do not
-mark this test passed on `completed: 2` alone - the names are the assertion
-that matters.
+**Fixed 2026-08-11, previously a known failure.** Tracks were created as
+`Inst 6` / `Inst 7` with `createdIndices: []`, while the call reported
+`success: true`. Bitwig's create methods return `void`, so the handler had no
+index, and it guarded *both* the index push and the rename on having one.
+The index is now discovered by diffing the track bank after waiting for the
+new track to appear.
+
+**Do not mark this passed on `completed: 2` alone** - the names are the
+assertion that matters, and `nameConfirmed` is what proves them.
+
+**Human action after the test:** delete `Created-1` and `Created-2` if you are
+not continuing straight into 2.7
 
 ---
 
@@ -309,6 +315,32 @@ answer to this test until this test has been run.
 
 The read-back is the whole point either way - never assert on the write
 response alone.
+
+---
+
+### Test 2.5b: Arm And Pan Are Writable At All
+
+**Prompt:** "Arm track 3 and pan track 2 to 0.25, then read both back"
+
+**Expected:**
+- Success
+- Read-back shows `arm: true` on track 3 and `pan: 0.25` on track 2
+
+**Verify in Bitwig:** Track 3's record-arm button is lit, track 2's pan knob
+sits left of centre
+
+**Fixed 2026-08-11.** `arm` and `pan` were dispatched in the Java handler and
+present in the `list_tracks` payload, but the tool schema exposed neither - so
+both were readable and neither was writable. Nothing errored, because no call
+was ever made. An agent could see a track was unarmed and had no way to act on
+it.
+
+Note the scales: **track pan is 0-1 with 0.5 centre**, while *note* pan
+elsewhere in this tool surface is -1 to 1. Passing -0.5 here does not pan
+left, it clamps to hard left.
+
+**Human action after the test:** disarm track 3 and return track 2 to centre
+(0.5), or Test 2.2 will fail on the next run
 
 ---
 
