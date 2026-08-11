@@ -860,6 +860,28 @@ that takes the wrong clip with it passes a track-2-only check.
 
 ---
 
+### Test 3.7: Writes Say Which Clip They Touched
+
+**Human action:** Select a clip on track 1, slot 1 in Bitwig
+
+**Prompt:** "Set the selected clip's length to 8 beats, then get its stats"
+
+**Expected:**
+- `set_clip_length` returns **`trackIndex: 1`, `slotIndex: 1`** and
+  `lengthInBeats: 8` - not a bare `{"success": true}`
+- `get_clip_stats` also reports `trackIndex: 1`, `slotIndex: 1`, alongside
+  `lengthBeats: 8`
+
+**Verify in Bitwig:** that clip, and no other, is now 8 beats
+
+Both tools work on the cursor clip, so the caller never said which clip it
+meant. Until 2026-08-11 neither response said either - the only way to work
+out which clip had been changed was to compare lengths, which stops working
+the moment two clips are the same length. A write that will not tell you what
+it touched cannot be checked against intent.
+
+---
+
 ## Phase 4: Note Operations
 
 **Human action:** Select clip on track 1, slot 1
@@ -1124,6 +1146,36 @@ The same fallback fired on any ordinary melody containing one chromatic
 passing note, which is the common case and much easier to miss than this one.
 Worth checking that too: a C major melody with a single F# should still come
 back as `suggestedKey: "C major"` - one outlier does not lose the key.
+
+---
+
+### Test 4.15: A Misspelled Note Property Is Refused
+
+**Human action:** Select a clip with notes in it
+
+**Prompt:** "Set the velocty of the note at beat 0 to 0.5" - note the
+deliberate typo
+
+**Expected:**
+- An error, `unknown_note_property`, naming `velocty` and listing the
+  properties that *are* settable
+- **`completed: 0`** - and the note's real velocity unchanged, confirmed by
+  reading the clip back
+
+**Prompt 2:** "Set the velocity and the wobble of that note" - one valid
+property, one invented
+
+**Expected:**
+- The same error, naming `wobble`
+- **The velocity was not applied either.** Everything is validated before
+  anything is written, so a rejected batch has not half-applied
+
+**Verify in Bitwig:** the note is untouched after both prompts
+
+Until 2026-08-11 an unrecognised property was skipped in silence and the note
+still counted as `completed`. The failure shape is a request that reports
+success while doing nothing - which is the same shape as the track-name bug,
+in a different handler.
 
 ---
 

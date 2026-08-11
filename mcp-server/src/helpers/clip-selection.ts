@@ -72,7 +72,7 @@ export async function selectClipIfNeeded(
   client: DAWClient,
   config: Config,
   args: Record<string, unknown>
-): Promise<void> {
+): Promise<{ trackIndex: number; slotIndex: number }> {
   const indices = await resolveClipIndices(
     client,
     args.trackIndex as number | undefined,
@@ -88,4 +88,9 @@ export async function selectClipIfNeeded(
     // Delay to ensure cursor clip follows the selection
     await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
   }
+
+  // Returned so callers can report which clip they actually acted on. Cursor
+  // operations do not know their own coordinates otherwise, which makes a
+  // response impossible to verify against intent.
+  return indices;
 }

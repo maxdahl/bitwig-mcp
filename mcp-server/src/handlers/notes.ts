@@ -239,22 +239,53 @@ export async function handleBatchSetNoteProperties(ctx: HandlerContext): Promise
       muted: 'clip.setNoteMuted'
     };
 
+    // Validate every property name before writing anything. A name that is not
+    // in the map used to be skipped silently while the note still counted as
+    // completed - so a typo, or a property Bitwig supports that this map does
+    // not, applied nothing and reported success. Checking up front also means
+    // a rejected batch has not half-applied.
+    const unknown: Array<{ index: number; property: string }> = [];
+    for (let i = 0; i < notes.length; i++) {
+      const { x, y, ...properties } = notes[i];
+      for (const prop of Object.keys(properties)) {
+        if (!propertyCommands[prop]) {
+          unknown.push({ index: i, property: prop });
+        }
+      }
+    }
+    if (unknown.length > 0) {
+      return errorResult(JSON.stringify({
+        error: 'unknown_note_property',
+        message: 'Nothing was written. These properties are not settable, so applying the rest would have silently dropped them.',
+        unknown,
+        settable: Object.keys(propertyCommands)
+      }, null, 2));
+    }
+
     for (let i = 0; i < notes.length; i++) {
       const note = notes[i];
       const { x, y, ...properties } = note;
 
       try {
+        let sent = 0;
         for (const [prop, value] of Object.entries(properties)) {
           const command = propertyCommands[prop];
-          if (command && value !== undefined) {
-            if (prop === 'muted') {
-              await client.send(command, { x, y, muted: value });
-            } else {
-              await client.send(command, { x, y, value });
-            }
+          if (value === undefined) {
+            continue;   // absent, not requested
           }
+          if (prop === 'muted') {
+            await client.send(command, { x, y, muted: value });
+          } else {
+            await client.send(command, { x, y, value });
+          }
+          sent++;
         }
-        completed++;
+        // A note with no settable properties is not work done
+        if (sent > 0) {
+          completed++;
+        } else {
+          errors.push({ index: i, error: 'No properties to set on this note' });
+        }
       } catch (e) {
         errors.push({ index: i, error: e instanceof Error ? e.message : String(e) });
       }

@@ -125,7 +125,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'set_clip_length',
-      description: 'Set the length of a clip. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Set the length of a clip. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay). The response reports which clip was changed, so a cursor-relative call can be checked against what you meant.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -210,7 +210,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_set_note_properties',
-      description: 'Set properties on multiple notes in one call (velocity, duration, gain, pan, pressure, timbre, transpose, chance, muted). Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Set properties on multiple notes in one call: velocity, duration, gain, pan, pressure, timbre, transpose, chance, muted - and nothing else. Any other property name is rejected before anything is written, rather than being silently ignored. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -287,7 +287,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'get_clip_stats',
-      description: 'Get statistics about a clip without reading all notes. Returns pitch classes, velocity/duration ranges, beat grid, and density. Token-efficient for orientation before detailed analysis. Works on cursor clip by default.',
+      description: 'Get statistics about a clip without reading all notes. Returns trackIndex/slotIndex identifying the clip, plus pitch classes, velocity/duration ranges, beat grid, and density. Token-efficient for orientation before detailed analysis. Works on the cursor clip by default - the reported coordinates are how you find out which clip that was.',
       inputSchema: {
         type: 'object',
         properties: {

@@ -3,7 +3,7 @@
  */
 
 import { HandlerContext, ToolResult, successResult, errorResult } from './types.js';
-import { selectClipIfNeeded } from '../helpers/index.js';
+import { selectClipIfNeeded, toUser } from '../helpers/index.js';
 import { analyzeMusic, MusicAnalysis } from '../music-analysis.js';
 import { getStepSize } from '../config.js';
 
@@ -15,6 +15,8 @@ interface GridDetection {
 
 /** Clip statistics result */
 export interface ClipStats {
+  trackIndex: number;               // 1-based, which clip this describes
+  slotIndex: number;                // 1-based
   noteCount: number;
   pitchRange: { min: number; max: number; span: number } | null;
   pitchClasses: number[];
@@ -80,13 +82,15 @@ function detectGridResolution(notes: Array<{ x: number }>): GridDetection {
 export function computeClipStats(
   notes: Array<{ x: number; y: number; velocity: number; duration: number }>,
   clipLengthBeats: number,
-  stepSize: number
+  stepSize: number,
+  position: { trackIndex: number; slotIndex: number }
 ): ClipStats {
   const gridResolution = 4 / stepSize;  // e.g., stepSize=0.25 -> resolution=16
   const gridSlots = Math.ceil(clipLengthBeats / stepSize);
 
   if (notes.length === 0) {
     return {
+      ...position,
       noteCount: 0,
       pitchRange: null,
       pitchClasses: [],
@@ -140,6 +144,7 @@ export function computeClipStats(
   const detectedGrid = detectGridResolution(notes);
 
   return {
+    ...position,
     noteCount: notes.length,
     pitchRange: { min: minPitch, max: maxPitch, span: maxPitch - minPitch },
     pitchClasses,
@@ -160,7 +165,7 @@ export async function handleGetClipStats(ctx: HandlerContext): Promise<ToolResul
   const { client, config, args } = ctx;
 
   try {
-    await selectClipIfNeeded(client, config, args);
+    const { trackIndex, slotIndex } = await selectClipIfNeeded(client, config, args);
 
     // Get notes from clip
     const notesResult = await client.send('clip.getNotes', {}) as {
@@ -175,8 +180,13 @@ export async function handleGetClipStats(ctx: HandlerContext): Promise<ToolResul
     // Get step size from config (global gridResolution)
     const stepSize = getStepSize(config);
 
-    // Compute stats
-    const stats = computeClipStats(notes, clipLength, stepSize);
+    // Compute stats, tagged with the clip they describe. Without this, "what
+    // is selected?" has no direct answer and has to be inferred from the
+    // length - which fails the moment two clips are the same length.
+    const stats = computeClipStats(notes, clipLength, stepSize, {
+      trackIndex: toUser(trackIndex),
+      slotIndex: toUser(slotIndex)
+    });
 
     return successResult(stats);
   } catch (error) {

@@ -345,10 +345,19 @@ export async function handleSetClipLength(ctx: HandlerContext): Promise<ToolResu
     const lengthInBeats = args.lengthInBeats as number;
 
     // Handle optional clip selection
-    await selectClipIfNeeded(client, config, args);
+    const { trackIndex, slotIndex } = await selectClipIfNeeded(client, config, args);
 
     await client.send('clip.setLength', { lengthInBeats });
-    return successResult({ success: true });
+
+    // Report which clip was changed. Operating on the cursor, the caller did
+    // not specify it - and with two clips the same length there is no way to
+    // work out afterwards which one moved.
+    return successResult({
+      success: true,
+      trackIndex: toUser(trackIndex),
+      slotIndex: toUser(slotIndex),
+      lengthInBeats
+    });
   } catch (error) {
     return errorResult(error instanceof Error ? error.message : String(error));
   }
