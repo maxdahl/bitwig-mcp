@@ -27,6 +27,12 @@ public class ConfigReader {
     private int clipKeys = 128;
     private int devices = 16;                 // Device chain bank size per track
 
+    // Per-event console logging. Off by default: the slot observers report the
+    // state of every slot in the bank when they first flush, which at the
+    // default 128 tracks x 128 scenes is 16384 lines before anything has
+    // happened - enough to push real output out of Bitwig's console scrollback.
+    private boolean debugLogging = false;
+
     // Calculated values
     private double stepSize;
     private int clipSteps;
@@ -63,6 +69,7 @@ public class ConfigReader {
                 if (bitwig.has("cursorClipLengthBeats")) cursorClipLengthBeats = bitwig.get("cursorClipLengthBeats").getAsInt();
                 if (bitwig.has("scenes")) scenes = bitwig.get("scenes").getAsInt();
                 if (bitwig.has("devices")) devices = bitwig.get("devices").getAsInt();
+                if (bitwig.has("debugLogging")) debugLogging = bitwig.get("debugLogging").getAsBoolean();
             }
 
             // Calculate derived values
@@ -72,7 +79,7 @@ public class ConfigReader {
             System.out.println("[BitwigMCP] Config loaded: port=" + port +
                 ", gridResolution=" + gridResolution + ", stepSize=" + stepSize +
                 ", cursorClipLengthBeats=" + cursorClipLengthBeats + ", clipSteps=" + clipSteps +
-                ", scenes=" + scenes);
+                ", scenes=" + scenes + ", debugLogging=" + debugLogging);
 
         } catch (Exception e) {
             System.err.println("[BitwigMCP] Failed to read config: " + e.getMessage() + ", using defaults");
@@ -112,4 +119,5 @@ public class ConfigReader {
     public int getClipSteps() { return clipSteps; }
     public int getClipKeys() { return clipKeys; }
     public int getDevices() { return devices; }
+    public boolean isDebugLogging() { return debugLogging; }
 }

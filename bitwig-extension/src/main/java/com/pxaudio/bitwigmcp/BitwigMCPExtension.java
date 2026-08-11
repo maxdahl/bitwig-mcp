@@ -56,7 +56,9 @@ public class BitwigMCPExtension extends ControllerExtension {
         // Use observer to cache scene count - allows polling after createScene()
         sceneBank.itemCount().addValueObserver(count -> {
             cachedSceneCount = count;
-            host.println("[MCP] Scene count updated: " + count);
+            if (config.isDebugLogging()) {
+                host.println("[MCP] Scene count updated: " + count);
+            }
         });
 
         cursorTrack = host.createCursorTrack("MCP_CURSOR", "MCP Cursor Track", config.getSends(), config.getScenes(), true);
@@ -153,9 +155,13 @@ public class BitwigMCPExtension extends ControllerExtension {
                 if (selected) {
                     selectedTrackIndex = trackIdx;
                     selectedSlotIndex = slotIdx;
-                    host.println("[MCP] Slot SELECTED: track=" + trackIdx + " slot=" + slotIdx);
-                } else {
-                    host.println("[MCP] Slot DESELECTED: track=" + trackIdx + " slot=" + slotIdx);
+                }
+                // Logging only, behind bitwig.debugLogging. The tracking above
+                // must keep running either way - it is what get_clip_stats and
+                // friends resolve "the selected clip" from.
+                if (config.isDebugLogging()) {
+                    host.println("[MCP] Slot " + (selected ? "SELECTED" : "DESELECTED")
+                            + ": track=" + trackIdx + " slot=" + slotIdx);
                 }
             });
         }

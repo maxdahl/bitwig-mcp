@@ -22,7 +22,8 @@ Create/update your config file with all tools enabled:
   "bitwig": {
     "port": 8181,
     "cursorClipLengthBeats": 128,
-    "scenes": 128
+    "scenes": 128,
+    "debugLogging": false
   },
   "mcp": {
     "selectionDelayMs": 400,
@@ -39,6 +40,16 @@ Create/update your config file with all tools enabled:
   }
 }
 ```
+
+`debugLogging` controls per-event console output (clip slot selection, scene
+count). **Leave it `false` unless you are debugging selection.** With it on,
+the slot observers report the state of every slot when they first flush -
+128 tracks x 128 scenes is 16384 lines at startup, before anything has
+happened, which pushes real output out of Bitwig's console scrollback. That
+is how the load-cost line went missing during the 2026-08-11 spike.
+
+Turn it on when a test involves clip selection behaving oddly, and turn it
+back off afterwards.
 
 ### Test Project Setup
 
