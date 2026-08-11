@@ -20,7 +20,7 @@ public class BitwigMCPExtensionDefinition extends ControllerExtensionDefinition 
 
     @Override
     public String getAuthor() {
-        return "PX-Audio";
+        return "mxrd";
     }
 
     @Override
@@ -35,7 +35,7 @@ public class BitwigMCPExtensionDefinition extends ControllerExtensionDefinition 
 
     @Override
     public String getHardwareVendor() {
-        return "PX-Audio";
+        return "mxrd";
     }
 
     @Override

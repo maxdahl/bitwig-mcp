@@ -8,11 +8,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Reads shared configuration file for DAW MCP.
+ * Reads shared configuration file for Bitwig MCP.
  * Config file location:
- * - Linux: ~/.config/daw-mcp/config.json
- * - macOS: ~/Library/Application Support/daw-mcp/config.json
- * - Windows: %APPDATA%\daw-mcp\config.json
+ * - Linux: ~/.config/bitwig-mcp/config.json
+ * - macOS: ~/Library/Application Support/bitwig-mcp/config.json
+ * - Windows: %APPDATA%\bitwig-mcp\config.json
  */
 public class ConfigReader {
     private static final Gson gson = new Gson();
@@ -88,14 +88,14 @@ public class ConfigReader {
             if (appData == null) {
                 appData = System.getProperty("user.home");
             }
-            configPath = Paths.get(appData, "daw-mcp", "config.json");
+            configPath = Paths.get(appData, "bitwig-mcp", "config.json");
         } else if (os.contains("mac")) {
             configPath = Paths.get(System.getProperty("user.home"),
-                "Library", "Application Support", "daw-mcp", "config.json");
+                "Library", "Application Support", "bitwig-mcp", "config.json");
         } else {
             // Linux and others
             configPath = Paths.get(System.getProperty("user.home"),
-                ".config", "daw-mcp", "config.json");
+                ".config", "bitwig-mcp", "config.json");
         }
 
         return configPath.toFile();

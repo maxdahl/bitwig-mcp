@@ -31,7 +31,7 @@ dependencies {
 }
 
 jar {
-    archiveBaseName = 'daw-mcp'
+    archiveBaseName = 'bitwig-mcp'
     archiveExtension = 'bwextension'
 
     from {
