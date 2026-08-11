@@ -133,6 +133,16 @@ public class BitwigMCPExtension extends ControllerExtension {
                 device.isPlugin().markInterested();
                 device.deviceType().markInterested();
                 device.position().markInterested();
+
+                // Structure of the device. Bitwig exposes no device class or ID,
+                // so what a device *is* has to be read off what it contains:
+                // drum pads mean a Drum Machine, layers mean a layer device,
+                // slots mean a container like a chain or FX slot host.
+                device.hasDrumPads().markInterested();
+                device.hasLayers().markInterested();
+                device.hasSlots().markInterested();
+                device.slotNames().markInterested();
+                device.isNested().markInterested();
             }
             deviceBanks[i] = deviceBank;
 

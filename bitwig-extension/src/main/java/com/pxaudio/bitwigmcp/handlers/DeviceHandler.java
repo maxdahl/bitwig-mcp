@@ -74,6 +74,23 @@ public class DeviceHandler {
             obj.addProperty("presetName", presetName);
         }
 
+        // What the device contains. There is no class or ID in the API - name()
+        // is whatever the user or the preset called it - so these flags are the
+        // only reliable answer to "what kind of device is this".
+        obj.addProperty("hasDrumPads", device.hasDrumPads().get());
+        obj.addProperty("hasLayers", device.hasLayers().get());
+        obj.addProperty("hasSlots", device.hasSlots().get());
+        obj.addProperty("isNested", device.isNested().get());
+
+        String[] slotNames = device.slotNames().get();
+        if (slotNames != null && slotNames.length > 0) {
+            JsonArray slots = new JsonArray();
+            for (String slotName : slotNames) {
+                slots.add(slotName);
+            }
+            obj.add("slotNames", slots);
+        }
+
         return obj;
     }
 }

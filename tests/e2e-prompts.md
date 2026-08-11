@@ -50,14 +50,36 @@ Create/update your config file with all tools enabled:
    - C#1 (37): Snare
    - D1 (38): Closed HH
    - D#1 (39): Open HH
-5. Ensure clip launcher is visible (not arrangement view)
-6. Leave all clip slots empty
-7. Save project
+5. Add one effect track, left at its default name `FX 1`
+6. Ensure clip launcher is visible (not arrangement view)
+7. Leave all clip slots empty
+8. Reset all track properties: volume and pan at their defaults, nothing
+   muted, soloed or armed
+9. Save project
 
 Note that Bitwig always has a **Master** track, and `list_tracks` returns it.
-A correctly set up project therefore reports **5** tracks, not 4: `Test-1`
-… `Test-4` plus `Master`. Add no effect tracks - several tests below assume
-this exact layout and check index positions against it.
+A correctly set up project therefore reports **6** tracks, not 4:
+
+| Index | Track    | Type       |
+| ----- | -------- | ---------- |
+| 1-4   | `Test-1` … `Test-4` | Instrument |
+| 5     | `FX 1`   | Effect     |
+| 6     | `Master` | Master     |
+
+**Several tests below check index positions against exactly this layout**, so
+adding or removing a track breaks them. The effect track is part of the
+layout on purpose: it sits between the instrument tracks and `Master`, which
+is what makes the index-shift tests (2.7, 2.8, 2.9) show a shift at all.
+
+Bitwig places a newly added instrument track **after the last instrument
+track and before the effect tracks**, not at the end. Observed 2026-08-11:
+adding an instrument track to this layout put it at index 5 and pushed `FX 1`
+5→6 and `Master` 6→7. The expected indices in 2.3, 2.7 and 2.9 follow from
+that.
+
+Step 8 matters more than it looks. A previous session left `Test-1` at volume
+0.772, `Test-2` panned and soloed and `Test-3` armed, and Test 2.2 asserts the
+defaults - so a stale project fails a test that has nothing wrong with it.
 
 ### Controller takeover mode - affects Phase 2 results
 
@@ -107,8 +129,36 @@ results file.
 **Expected:**
 - Drum Machine listed, with enabled state and native/plugin type
 - Devices returned in chain order with 1-based indices
+- `isPlugin: false`, `deviceType: "instrument"`
+- **`hasDrumPads: true`** - this is the field that identifies the device as a
+  Drum Machine
+- `hasLayers`, `hasSlots` and `isNested` present as booleans
 
 **Verify in Bitwig:** The listed chain matches track 4's device chain
+
+**Do not expect the name to say "Drum Machine".** Bitwig's API has no device
+class or ID: `Device` offers `name()`, `presetName()`, `presetCategory()`,
+`deviceType()` (only instrument / audio-effect / note-effect) and
+`isPlugin()`, and nothing else. `name()` is whatever the user or the loaded
+preset calls it - on 2026-08-11 this device reported `name: "Ambient E-Drum"`
+with `presetName: "Ambient E-Drums"`, and nothing in the response said what
+kind of device it was. The structural flags are the answer to that question,
+which is why they were added.
+
+---
+
+### Test 2.1b: A Melodic Instrument Has No Drum Pads
+
+**Prompt:** "List the devices on track 1"
+
+**Expected:**
+- The melodic instrument from setup (Polymer, FM-4, whatever was used)
+- **`hasDrumPads: false`**
+- `deviceType: "instrument"`, same as track 4 - which is the point: the two
+  tracks are indistinguishable on `deviceType` alone
+
+The control for 2.1. A flag that is `true` everywhere says nothing, and one
+device on its own cannot show that.
 
 ---
 
@@ -117,9 +167,12 @@ results file.
 **Prompt:** "List all tracks in the project"
 
 **Expected:**
-- **5** tracks listed with 1-based indices (1, 2, 3, 4, 5)
+- **6** tracks listed with 1-based indices (1 … 6)
 - Indices 1-4: `Test-1`, `Test-2`, `Test-3`, `Test-4`, all `type: "Instrument"`
-- Index 5: `Master`, `type: "Master"`
+- Index 5: `FX 1`, an effect track. **Record the exact `type` string on the
+  first run** - ours has never been asserted, and guessing it here would be
+  inventing a result
+- Index 6: `Master`, `type: "Master"`
 - Each track carries `volume`, `pan`, `mute`, `solo`, `arm` and `color`
 - `volume` and `pan` are normalised 0-1, **not** dB and not signed. Pan 0.5 is
   centre. Instrument tracks default to volume `0.5407…`; `Master` defaults to
@@ -135,12 +188,12 @@ results file.
 **Expected:**
 - 2 tracks created, `completed: 2`, `failed: 0`
 - `createdIndices` is `[5, 6]` - **populated, not an empty array**
-- A follow-up "list all tracks" shows 7 tracks, with index 5 named
+- A follow-up "list all tracks" shows 8 tracks, with index 5 named
   **`Created-1`** and index 6 named **`Created-2`**
-- `Master` has moved from index 5 to index 7
+- `FX 1` has moved from index 5 to index 7, and `Master` from 6 to 8
 
-**Verify in Bitwig:** Two new tracks appear after `Test-4` and before
-`Master`, carrying the requested names
+**Verify in Bitwig:** Two new tracks appear after `Test-4` and before `FX 1`,
+carrying the requested names
 
 **Known failure (2026-08-11):** both name assignment and `createdIndices`
 fail. Tracks are created as `Inst 6` / `Inst 7` and `createdIndices` comes
@@ -218,15 +271,15 @@ rewriting rather than deleting.
 
 ### Test 2.7: Track Indices Shift When A Track Is Inserted
 
-**Human action:** In Bitwig, add one instrument track **between** `Test-4`
-and `Master`
+**Human action:** In Bitwig, add one instrument track. Bitwig puts it after
+the last instrument track by itself - do not drag it anywhere
 
 **Prompt:** "List all tracks in the project"
 
 **Expected:**
-- 8 tracks (4 test + 2 created + 1 new + Master)
+- 9 tracks (4 test + 2 created + 1 new + `FX 1` + `Master`)
 - The new track occupies index 7
-- `Master` has moved from index 7 to index 8
+- `FX 1` has moved from index 7 to index 8, and `Master` from 8 to 9
 
 This is the structural case that makes track indices unsafe to cache. An
 index read before the insert now addresses a *different existing track* -
@@ -243,11 +296,12 @@ just saw added"
 
 **Expected:**
 - Success response, 3 tracks deleted
-- A follow-up "list all tracks" shows 5 tracks again
-- `Master` is back at index 5
+- A follow-up "list all tracks" shows 6 tracks again
+- `FX 1` is back at index 5 and `Master` at index 6
 - All four `Test-*` tracks survive, with their names intact
 
-**Verify in Bitwig:** Only the 4 original test tracks and `Master` remain
+**Verify in Bitwig:** Only the 4 original test tracks, `FX 1` and `Master`
+remain
 
 Deleting a *set* of tracks is the dangerous direction: indices shift **down**
 as each one goes, so deleting ascending indices in a loop removes whatever
@@ -255,6 +309,44 @@ slid into position rather than what was asked for. `batch_delete_tracks`
 sorts descending before deleting, which is why this passes. If that sort is
 ever touched, this test is what catches it - so assert on the surviving
 *names*, not just the count.
+
+---
+
+### Test 2.9: A Stale Index Hits The Wrong Track, Quietly
+
+Back at the baseline layout from 2.8: `Test-1` … `Test-4`, `FX 1` at 5,
+`Master` at 6.
+
+**Prompt 1:** "List all tracks" - confirm `FX 1` is at index 5
+
+**Human action:** In Bitwig, add one instrument track. It lands at index 5
+and pushes `FX 1` to 6
+
+**Prompt 2:** "Mute track 5" - deliberately the index from *before* the edit
+
+**Expected:**
+- Success response, nothing unusual in it
+- A follow-up "list all tracks" shows the **newly added track** muted, and
+  `FX 1` untouched
+
+**Verify in Bitwig:** the new instrument track is muted, not `FX 1`
+
+**This test passes when the wrong track gets muted.** It documents the hazard
+rather than a fix: a stale index does not error, it addresses a different
+existing track, and no field in either response reveals it. The demonstration
+in the 2026-08-11 session was accidental - a track was added mid-session
+without anyone thinking about it, which is exactly how it will happen while an
+agent is working.
+
+**Rewrite this test when name addressing lands.** Phase 2 is adding
+name-or-index addressing: names resolved per call, ambiguity failing loudly
+with a request for the group or the index. At that point this test gains a
+second half - repeat prompt 2 addressing the track *by name* and assert `FX 1`
+is the one that gets muted - and the index half stays as it is, because the
+index behaviour is not changing.
+
+**Human action after the test:** unmute, then delete the added track to get
+back to baseline
 
 ---
 

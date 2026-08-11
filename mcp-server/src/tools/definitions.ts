@@ -30,7 +30,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     // Device tools
     {
       name: 'list_devices',
-      description: 'List the device chain on a track: name, enabled state, plugin/native type, and preset name for each device, in chain order.',
+      description: 'List the device chain on a track, in chain order: name, enabled state, plugin/native type, preset name, and what each device contains (hasDrumPads, hasLayers, hasSlots, slotNames, isNested). Bitwig exposes no device class or ID, and name is whatever the user or preset called it - so hasDrumPads is what tells you a device is a Drum Machine, not the name.',
       inputSchema: {
         type: 'object',
         properties: {
