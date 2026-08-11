@@ -40,7 +40,7 @@ function makeBridge({ tracks, settleMs = SETTLE_MS, renameWorks = true, createWo
       state.sent.push({ method, p });
       switch (method) {
         case 'track.list':
-          return { tracks: state.tracks.map((t, index) => ({ ...t, index })) };
+          return { tracks: state.tracks.map((t, i) => ({ ...t, trackIndex: i })) };
         case 'track.create': {
           if (!createWorks) return { success: true };   // reports success, does nothing
           const at = p.position === undefined || p.position === -1
@@ -53,13 +53,13 @@ function makeBridge({ tracks, settleMs = SETTLE_MS, renameWorks = true, createWo
           return { success: true };   // no index - this is the real behaviour
         }
         case 'track.setName':
-          if (renameWorks) state.tracks[p.index].name = p.name;
+          if (renameWorks) state.tracks[p.trackIndex].name = p.name;
           return { success: true };
         case 'track.setVolume': case 'track.setPan': case 'track.setMute':
         case 'track.setSolo': case 'track.setArm':
           return { success: true };
         case 'track.delete':
-          state.tracks.splice(p.index, 1);
+          state.tracks.splice(p.trackIndex, 1);
           return { success: true };
         default:
           throw new Error(`fake bridge: unexpected ${method}`);
@@ -166,7 +166,7 @@ const check = (label, ok, detail = '') => {
 // --- bug 2: arm and pan reach the bridge ---------------------------------
 {
   const { bridge } = await run(handleBatchSetTrackProperties, {
-    tracks: [{ index: 1, arm: true, pan: 0.25, volume: 0.5, mute: false, solo: true, name: 'X' }]
+    tracks: [{ trackIndex: 1, arm: true, pan: 0.25, volume: 0.5, mute: false, solo: true, name: 'X' }]
   });
   const methods = bridge.state.sent.map(s => s.method);
   check('arm is sent', methods.includes('track.setArm'));
@@ -175,8 +175,8 @@ const check = (label, ok, detail = '') => {
     ['track.setName', 'track.setVolume', 'track.setMute', 'track.setSolo']
       .every(m => methods.includes(m)), methods.join(', '));
   const arm = bridge.state.sent.find(s => s.method === 'track.setArm');
-  check('  ...with the 1-based index converted to 0-based', arm.p.index === 0,
-    `index=${arm.p.index}`);
+  check('  ...with the 1-based index converted to 0-based', arm.p.trackIndex === 0,
+    `trackIndex=${arm.p.trackIndex}`);
 }
 
 // --- name addressing on the track tools ----------------------------------
@@ -185,7 +185,7 @@ const check = (label, ok, detail = '') => {
     tracks: [{ track: 'FX 1', mute: true }]
   });
   const mute = bridge.state.sent.find(s => s.method === 'track.setMute');
-  check('a track can be addressed by name', mute?.p.index === 2, `index=${mute?.p.index}`);
+  check('a track can be addressed by name', mute?.p.trackIndex === 2, `trackIndex=${mute?.p.trackIndex}`);
 }
 {
   const { data } = await run(handleBatchSetTrackProperties, {
@@ -200,15 +200,15 @@ const check = (label, ok, detail = '') => {
     tracks: [{ track: 'Bass', group: 'Synths', mute: true }]
   }, { tracks: DUPLICATE_TRACKS });
   const mute = bridge.state.sent.find(s => s.method === 'track.setMute');
-  check('group disambiguates it', mute?.p.index === 0 && data.completed === 1,
-    `index=${mute?.p.index}`);
+  check('group disambiguates it', mute?.p.trackIndex === 0 && data.completed === 1,
+    `trackIndex=${mute?.p.trackIndex}`);
   check('  ...and the response says which track it touched',
     data.applied[0].track === 'Bass' && data.applied[0].group === 'Synths',
     JSON.stringify(data.applied));
 }
 {
   const { data, bridge } = await run(handleBatchSetTrackProperties, {
-    tracks: [{ index: 1, track: 'FX 1', mute: true }]
+    tracks: [{ trackIndex: 1, track: 'FX 1', mute: true }]
   });
   check('index and name that disagree is an error',
     data.failed === 1 && data.errors[0].error.error === 'track_name_index_mismatch');
@@ -238,7 +238,7 @@ const check = (label, ok, detail = '') => {
 }
 {
   const { data, bridge } = await run(handleBatchDeleteTracks, {
-    tracks: [{ track: 'Test-1' }, { index: 1 }]
+    tracks: [{ track: 'Test-1' }, { trackIndex: 1 }]
   });
   check('naming the same track twice aborts the delete',
     data.error === 'duplicate_track_in_request' && bridge.state.tracks.length === 4,

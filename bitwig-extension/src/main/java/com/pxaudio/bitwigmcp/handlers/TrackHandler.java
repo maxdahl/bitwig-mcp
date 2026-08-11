@@ -177,10 +177,10 @@ public class TrackHandler {
     }
 
     private int getTrackIndex(JsonObject params) {
-        if (!params.has("index")) {
-            throw new IllegalArgumentException("Missing 'index' parameter");
+        if (!params.has("trackIndex")) {
+            throw new IllegalArgumentException("Missing 'trackIndex' parameter");
         }
-        return params.get("index").getAsInt();
+        return params.get("trackIndex").getAsInt();
     }
 
     /**
@@ -196,7 +196,7 @@ public class TrackHandler {
 
     private JsonObject trackToJson(Track track, int index) {
         JsonObject obj = new JsonObject();
-        obj.addProperty("index", index);
+        obj.addProperty("trackIndex", index);
         obj.addProperty("name", track.name().get());
         obj.addProperty("type", track.trackType().get());
         // Group this track sits in, or "top level". Bitwig allows duplicate

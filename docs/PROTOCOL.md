@@ -119,6 +119,13 @@ Get transport status.
 
 ### Track
 
+**Every track-addressing method takes `trackIndex`, 0-based.** It was `index`
+until 2026-08-11, which disagreed with the `device.*` methods and with this
+document - the rename brought the code to what was already specified here.
+A bridge and an MCP server from different sides of that change will not talk
+to each other: the mismatch surfaces as `Missing 'trackIndex' parameter`,
+which is loud rather than silent, but **rebuild both halves together**.
+
 #### `track.list`
 
 List all tracks.
@@ -130,13 +137,16 @@ List all tracks.
 {
   "tracks": [
     {
-      "index": 1,
+      "trackIndex": 0,
       "name": "Bass",
       "type": "instrument",
+      "group": "Synths",
+      "isGroup": false,
       "volume": 0.8,
       "pan": 0.0,
       "mute": false,
-      "solo": false
+      "solo": false,
+      "arm": false
     }
   ]
 }
@@ -170,16 +180,24 @@ Create a new track.
 - `type`: "instrument", "audio", or "effect"
 - `position`: 1-based index, -1 for end
 
-**Result:** `{"success": true, "trackIndex": 5}`
+**Result:** `{"success": true}`
+
+**No index is returned, and none can be.** Bitwig's
+`Application.createInstrumentTrack(int)` and friends return `void`, so the
+extension has no reference to what it just made. The MCP layer discovers where
+the track landed by diffing `track.list` before and after - see
+`handleBatchCreateTracks`. Do not add a `trackIndex` here without solving that
+first; this line previously claimed one and it was never true.
 
 #### `track.delete`
 
-Delete a track.
+Delete a single track. The MCP layer resolves names and sorts descending
+before calling this repeatedly - the bridge itself deletes one track per call.
 
 **Params:**
 ```json
 {
-  "trackIndices": [1, 2]
+  "trackIndex": 0
 }
 ```
 

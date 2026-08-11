@@ -453,9 +453,8 @@ export function createToolDefinitions(config: Config): Tool[] {
             items: {
               type: 'object',
               properties: {
-                index: { type: 'integer', description: 'Track number, 1-based. Alternative to track' },
-                trackIndex: { type: 'integer', description: 'Alias for index, accepted so the device tools and track tools can be addressed the same way' },
-                track: { type: 'string', description: 'Track name. Alternative to index. Fails if several tracks share the name - add group to disambiguate. Giving both index and track checks them against each other and errors if they disagree' },
+                trackIndex: { type: 'integer', description: 'Track number, 1-based. Alternative to track' },
+                track: { type: 'string', description: 'Track name. Alternative to trackIndex. Fails if several tracks share the name - add group to disambiguate. Giving both trackIndex and track checks them against each other and errors if they disagree' },
                 group: { type: 'string', description: 'Group the track sits in, to disambiguate a duplicate name. Use "top level" for tracks outside any group' },
                 name: { type: 'string', description: 'New track name' },
                 volume: { type: 'number', description: 'Volume (0.0 to 1.0). 0.7937 is unity / 0 dB' },
@@ -488,7 +487,7 @@ export function createToolDefinitions(config: Config): Tool[] {
             items: {
               type: 'object',
               properties: {
-                index: { type: 'integer', description: 'Track number, 1-based' },
+                trackIndex: { type: 'integer', description: 'Track number, 1-based' },
                 track: { type: 'string', description: 'Track name' },
                 group: { type: 'string', description: 'Group the track sits in, or "top level"' }
               }

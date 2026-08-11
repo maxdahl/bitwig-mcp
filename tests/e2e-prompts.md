@@ -52,6 +52,12 @@ is how the load-cost line went missing during the 2026-08-11 spike.
 Turn it on when a test involves clip selection behaving oddly, and turn it
 back off afterwards.
 
+**Track addressing changed on 2026-08-11:** every tool that takes a track
+index now spells it **`trackIndex`**, not `index`, matching the device tools
+and `docs/PROTOCOL.md`. This runs all the way to the bridge, so the extension
+and the MCP server **must be rebuilt together** - a mismatched pair fails with
+`Missing 'trackIndex' parameter` rather than doing something quietly wrong.
+
 ### Test Project Setup
 
 1. Create new project, save as `MCP-Test-Bitwig`
@@ -262,12 +268,13 @@ not continuing straight into 2.7
 
 **Verify in Bitwig:** Track 1 muted, track 2 record-armed, track 3 soloed
 
-**Known failure (2026-08-11):** `arm` cannot be set. `batch_set_track_properties`
-accepts only `index`, `name`, `volume`, `mute` and `solo` - there is no `arm`
-field, so nothing is sent and the arm half of the prompt is silently dropped.
-The extension supports it (`TrackHandler` dispatches `setArm`), and
-`list_tracks` already *reports* `arm`, so the value is readable but not
-writable. The same is true of `pan`. Mute and solo do work.
+**Fixed 2026-08-11, previously a known failure.** `batch_set_track_properties`
+used to accept only `index`, `name`, `volume`, `mute` and `solo`. With no `arm`
+field in the schema nothing was sent, so the arm half of a prompt was silently
+dropped - the extension supported it all along (`TrackHandler` dispatches
+`setArm`) and `list_tracks` already reported it, making the value readable but
+not writable. `pan` had the same gap. Both are now writable; Test 2.5b covers
+them directly.
 
 ---
 

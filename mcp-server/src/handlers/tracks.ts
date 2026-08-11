@@ -12,15 +12,15 @@ export async function handleListTracks(ctx: HandlerContext): Promise<ToolResult>
 
   try {
     const result = await client.send('track.list', {}) as {
-      tracks?: Array<{ index: number; [key: string]: unknown }>
-    } | Array<{ index: number; [key: string]: unknown }>;
+      tracks?: Array<{ trackIndex: number; [key: string]: unknown }>
+    } | Array<{ trackIndex: number; [key: string]: unknown }>;
 
     const tracks = Array.isArray(result) ? result : (result.tracks ?? []);
 
     // Convert indices to 1-based for user
     const userTracks = tracks.map(track => ({
       ...track,
-      index: toUser(track.index)
+      trackIndex: toUser(track.trackIndex)
     }));
 
     return successResult(userTracks);
@@ -136,7 +136,7 @@ export async function handleBatchCreateTracks(ctx: HandlerContext): Promise<Tool
       };
 
       if (request.name) {
-        await client.send('track.setName', { index: internalIndex, name: request.name });
+        await client.send('track.setName', { trackIndex: internalIndex, name: request.name });
 
         // Read the name back. A rename that did not take must not be reported
         // as a track created with the requested name.
@@ -183,7 +183,6 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
   const { client, args } = ctx;
 
   const tracks = args.tracks as Array<{
-    index?: number;
     trackIndex?: number;
     track?: string;
     group?: string;
@@ -206,8 +205,8 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
   for (let i = 0; i < tracks.length; i++) {
     const track = tracks[i];
     try {
-      // Accepts index, trackIndex, or a name with an optional group. Giving an
-      // index and a name together checks them against each other.
+      // Accepts trackIndex or a name with an optional group. Giving both
+      // checks them against each other.
       const resolved = await resolveTrack(client, track as Record<string, unknown>, snapshot);
       const internalIndex = resolved.trackIndex;
       applied.push({
@@ -216,26 +215,26 @@ export async function handleBatchSetTrackProperties(ctx: HandlerContext): Promis
         group: resolved.group
       });
       if (track.name !== undefined) {
-        await client.send('track.setName', { index: internalIndex, name: track.name });
+        await client.send('track.setName', { trackIndex: internalIndex, name: track.name });
       }
       if (track.volume !== undefined) {
-        await client.send('track.setVolume', { index: internalIndex, volume: track.volume });
+        await client.send('track.setVolume', { trackIndex: internalIndex, volume: track.volume });
       }
       // pan and arm were dispatched in the Java handler all along and simply
       // never sent from here, so list_tracks reported both while nothing could
       // change them. Pan is 0..1 with 0.5 centre - not the -1..1 that note pan
       // uses elsewhere in this tool surface.
       if (track.pan !== undefined) {
-        await client.send('track.setPan', { index: internalIndex, pan: track.pan });
+        await client.send('track.setPan', { trackIndex: internalIndex, pan: track.pan });
       }
       if (track.mute !== undefined) {
-        await client.send('track.setMute', { index: internalIndex, mute: track.mute });
+        await client.send('track.setMute', { trackIndex: internalIndex, mute: track.mute });
       }
       if (track.solo !== undefined) {
-        await client.send('track.setSolo', { index: internalIndex, solo: track.solo });
+        await client.send('track.setSolo', { trackIndex: internalIndex, solo: track.solo });
       }
       if (track.arm !== undefined) {
-        await client.send('track.setArm', { index: internalIndex, arm: track.arm });
+        await client.send('track.setArm', { trackIndex: internalIndex, arm: track.arm });
       }
       completed++;
     } catch (e) {
@@ -264,7 +263,7 @@ export async function handleBatchDeleteTracks(ctx: HandlerContext): Promise<Tool
   const { client, args } = ctx;
 
   const trackIndices = args.trackIndices as number[] | undefined;
-  const trackNames = args.tracks as Array<{ index?: number; track?: string; group?: string }> | undefined;
+  const trackNames = args.tracks as Array<{ trackIndex?: number; track?: string; group?: string }> | undefined;
   const errors: Array<{ index: number; error: string }> = [];
   let completed = 0;
 
@@ -307,7 +306,7 @@ export async function handleBatchDeleteTracks(ctx: HandlerContext): Promise<Tool
     // Convert 1-based user input to 0-based internal
     internalIndices = trackIndices.map(toInternal);
   } else {
-    return errorResult('Give either trackIndices (array of 1-based numbers) or tracks (array of {track, group} names)');
+    return errorResult('Give either trackIndices (array of 1-based numbers) or tracks (array of {trackIndex} / {track, group} entries)');
   }
 
   // Descending, so each delete cannot shift the position of one still to come
@@ -315,7 +314,7 @@ export async function handleBatchDeleteTracks(ctx: HandlerContext): Promise<Tool
 
   for (let i = 0; i < sortedIndices.length; i++) {
     try {
-      await client.send('track.delete', { index: sortedIndices[i] });
+      await client.send('track.delete', { trackIndex: sortedIndices[i] });
       completed++;
     } catch (e) {
       // Report error with 1-based index for user

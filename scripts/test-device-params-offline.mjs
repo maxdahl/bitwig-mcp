@@ -69,9 +69,9 @@ function makeBridge({ tracks, devices, pages, params, settleMs = SETTLE_MS }) {
 
 const BASE = {
   tracks: [
-    { index: 0, name: 'Bass', group: 'top level', type: 'Instrument' },
-    { index: 1, name: 'Bass', group: 'Synths', type: 'Instrument' },
-    { index: 2, name: 'Drums', group: 'top level', type: 'Instrument' }
+    { trackIndex: 0, name: 'Bass', group: 'top level', type: 'Instrument' },
+    { trackIndex: 1, name: 'Bass', group: 'Synths', type: 'Instrument' },
+    { trackIndex: 2, name: 'Drums', group: 'top level', type: 'Instrument' }
   ],
   devices: {
     1: [{ index: 0, name: 'Polysynth' }, { index: 1, name: 'Sub' }],

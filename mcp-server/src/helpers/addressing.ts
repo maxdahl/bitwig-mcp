@@ -13,7 +13,7 @@ import { toInternal, toUser } from './indices.js';
 
 /** A track carries its group so a duplicate name can be told apart */
 export interface TrackInfo {
-  index: number;      // internal, 0-based
+  trackIndex: number; // internal, 0-based
   name: string;
   group: string;      // enclosing group, or "top level"
   type: string;
@@ -66,17 +66,18 @@ export async function resolveTrack(
   args: Record<string, unknown>,
   snapshot?: TrackInfo[]
 ): Promise<ResolvedTrack> {
-  // `index` is accepted alongside `trackIndex` because the track tools spell it
-  // one way and the device tools the other. An agent mixing them up should not
-  // be punished for a naming inconsistency that is ours, not theirs.
-  const wantedIndex = (args.trackIndex ?? args.index) as number | undefined;
+  const wantedIndex = args.trackIndex as number | undefined;
   const wantedName = args.track as string | undefined;
   const wantedGroup = args.group as string | undefined;
 
   if (wantedIndex === undefined && wantedName === undefined) {
     throw new AddressError({
       error: 'missing_track_address',
-      message: 'Give either trackIndex (1-based) or track (name), optionally with group'
+      // `index` used to be the spelling on the track tools. Say so rather than
+      // just reporting the field missing - the old name is in old transcripts.
+      message: args.index !== undefined
+        ? 'Track addressing uses trackIndex, not index. Give trackIndex (1-based) or track (name), optionally with group'
+        : 'Give either trackIndex (1-based) or track (name), optionally with group'
     });
   }
 
@@ -87,12 +88,12 @@ export async function resolveTrack(
 
   if (wantedIndex !== undefined) {
     const internal = toInternal(wantedIndex);
-    const found = tracks.find(t => t.index === internal);
+    const found = tracks.find(t => t.trackIndex === internal);
     if (!found) {
       throw new AddressError({
         error: 'track_not_found',
         trackIndex: wantedIndex,
-        available: tracks.map(t => ({ trackIndex: toUser(t.index), name: t.name, group: t.group }))
+        available: tracks.map(t => ({ trackIndex: toUser(t.trackIndex), name: t.name, group: t.group }))
       });
     }
     if (wantedName !== undefined && !sameName(found.name, wantedName)) {
@@ -104,7 +105,7 @@ export async function resolveTrack(
         actualName: found.name
       });
     }
-    return { trackIndex: found.index, name: found.name, group: found.group };
+    return { trackIndex: found.trackIndex, name: found.name, group: found.group };
   }
 
   let matches = tracks.filter(t => sameName(t.name, wantedName!));
@@ -117,7 +118,7 @@ export async function resolveTrack(
       error: 'track_not_found',
       name: wantedName,
       ...(wantedGroup !== undefined ? { group: wantedGroup } : {}),
-      available: tracks.map(t => ({ trackIndex: toUser(t.index), name: t.name, group: t.group }))
+      available: tracks.map(t => ({ trackIndex: toUser(t.trackIndex), name: t.name, group: t.group }))
     });
   }
 
@@ -126,11 +127,11 @@ export async function resolveTrack(
       error: 'ambiguous_track_name',
       name: wantedName,
       message: 'Several tracks carry this name. Add group, or address by trackIndex.',
-      matches: matches.map(t => ({ trackIndex: toUser(t.index), group: t.group }))
+      matches: matches.map(t => ({ trackIndex: toUser(t.trackIndex), group: t.group }))
     });
   }
 
-  return { trackIndex: matches[0].index, name: matches[0].name, group: matches[0].group };
+  return { trackIndex: matches[0].trackIndex, name: matches[0].name, group: matches[0].group };
 }
 
 /**
