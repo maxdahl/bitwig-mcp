@@ -472,18 +472,29 @@ Create new scene(s) at the end of the project.
 
 #### `clip.setName`
 
-Set clip name.
+Rename the clip **the cursor is currently on**.
+
+`trackIndex` and `slotIndex` are optional and do **not** select the clip -
+they are a guard. Bitwig offers no way to rename a slot directly
+(`ClipLauncherSlot.name()` is a read-only `StringValue`; only `Clip.setName`
+exists, and a `Clip` is always a cursor), so the caller must select first.
+When the coordinates are given they are checked against where the cursor
+actually is, and a mismatch **refuses the write** rather than renaming
+whichever clip happened to be selected.
+
+Always pass them. Without them a rename issued before the cursor has moved
+silently renames a bystander clip.
 
 **Params:**
 ```json
 {
-  "trackIndex": 1,
-  "slotIndex": 1,
+  "trackIndex": 0,
+  "slotIndex": 0,
   "name": "Verse A"
 }
 ```
 
-**Result:** `{"success": true}`
+**Result:** `{"success": true, "trackIndex": 0, "slotIndex": 0, "name": "Verse A"}`
 
 #### `clip.setLength`
 

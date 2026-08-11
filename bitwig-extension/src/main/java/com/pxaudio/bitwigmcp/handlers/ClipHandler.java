@@ -200,10 +200,48 @@ public class ClipHandler {
         return successResponse();
     }
 
+    /**
+     * Rename a clip.
+     *
+     * Only `Clip.setName` can rename a clip, and a `Clip` is always a cursor -
+     * `ClipLauncherSlot.name()` is a read-only `StringValue`, so there is no
+     * way to name a slot directly. The rename therefore always lands on
+     * whatever the cursor is currently on.
+     *
+     * That makes the caller's selection step load-bearing: if the cursor has
+     * not moved yet, the name goes on the *previously* selected clip - a
+     * wrong-target write on a clip nobody mentioned. Passing trackIndex and
+     * slotIndex turns that into an error: the coordinates are checked against
+     * where the cursor actually is, and a mismatch refuses to write.
+     *
+     * @param params: name, plus optional trackIndex/slotIndex to verify against
+     */
     private JsonElement setClipName(JsonObject params) {
         String name = params.get("name").getAsString();
+
+        if (params.has("trackIndex") && params.has("slotIndex")) {
+            int wantedTrack = params.get("trackIndex").getAsInt();
+            int wantedSlot = params.get("slotIndex").getAsInt();
+            int actualTrack = extension.getSelectedTrackIndex();
+            int actualSlot = extension.getSelectedSlotIndex();
+
+            if (actualTrack != wantedTrack || actualSlot != wantedSlot) {
+                throw new IllegalArgumentException(
+                    "Refusing to rename: the cursor is on track " + actualTrack
+                    + ", slot " + actualSlot + ", not the requested track " + wantedTrack
+                    + ", slot " + wantedSlot + ". Select the clip and wait for the"
+                    + " selection to report the target before renaming.");
+            }
+        }
+
         getClip().setName(name);
-        return successResponse();
+
+        JsonObject result = new JsonObject();
+        result.addProperty("success", true);
+        result.addProperty("trackIndex", extension.getSelectedTrackIndex());
+        result.addProperty("slotIndex", extension.getSelectedSlotIndex());
+        result.addProperty("name", name);
+        return result;
     }
 
     /**

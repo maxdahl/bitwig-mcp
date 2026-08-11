@@ -5,6 +5,7 @@
 import { HandlerContext, ToolResult, successResult, errorResult } from './types.js';
 import { toInternal, toUser, resolveClipIndices, slotHasContent, findEmptySlots, selectClipIfNeeded } from '../helpers/index.js';
 import { DAWClient } from '../daw-client.js';
+import { Config } from '../config.js';
 
 /**
  * Find empty slots with auto-scene-creation.
@@ -110,6 +111,62 @@ export async function handleBatchListClips(ctx: HandlerContext): Promise<ToolRes
   }
 }
 
+/** Poll interval while waiting for the clip cursor to follow a selection */
+const SELECTION_POLL_MS = 10;
+
+/**
+ * Select a clip and name it, or report that it could not be done safely.
+ *
+ * `clip.setName` renames whatever the cursor is on - the API offers no way to
+ * name a slot directly, since `ClipLauncherSlot.name()` is read-only. So the
+ * cursor has to be moved first, and a rename issued before it arrives lands on
+ * the previously selected clip.
+ *
+ * Waiting for the selection to *report* the target beats sleeping a fixed
+ * 400ms: it is faster when the cursor is quick and, more importantly, it does
+ * not quietly rename a bystander when the cursor is slow. The coordinates are
+ * passed to setName as well, so the extension refuses the write if the cursor
+ * still disagrees - the guard sits where the write happens, not only here.
+ *
+ * Returns the name the DAW reports afterwards, which is not always the one
+ * that was asked for.
+ */
+async function selectAndNameClip(
+  client: DAWClient,
+  config: Config,
+  trackIndex: number,
+  slotIndex: number,
+  name: string
+): Promise<{ name: string; confirmed: boolean }> {
+  await client.send('clip.select', { trackIndex, slotIndex });
+
+  const deadline = Date.now() + config.mcp.selectionDelayMs;
+  let selection = await client.send('clip.getSelection', {}) as {
+    trackIndex: number; slotIndex: number; clipName: string;
+  };
+  while ((selection.trackIndex !== trackIndex || selection.slotIndex !== slotIndex)
+    && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, SELECTION_POLL_MS));
+    selection = await client.send('clip.getSelection', {}) as {
+      trackIndex: number; slotIndex: number; clipName: string;
+    };
+  }
+
+  if (selection.trackIndex !== trackIndex || selection.slotIndex !== slotIndex) {
+    throw new Error(
+      `Clip was created but not named: the selection did not reach track ${trackIndex + 1}, `
+      + `slot ${slotIndex + 1} within ${config.mcp.selectionDelayMs}ms. `
+      + `Renaming now would have renamed a different clip.`
+    );
+  }
+
+  await client.send('clip.setName', { trackIndex, slotIndex, name });
+
+  // Read the name back rather than echoing the request
+  const after = await client.send('clip.getSelection', {}) as { clipName: string };
+  return { name: after.clipName, confirmed: after.clipName === name };
+}
+
 /** Handle batch_create_clips with safe creation (Mode A / Mode B) */
 export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolResult> {
   const { client, config, args } = ctx;
@@ -118,7 +175,10 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
     const clips = args.clips as Array<{ trackIndex?: number; slotIndex?: number; lengthInBeats?: number; name?: string }> | undefined;
     const overwrite = (args.overwrite as boolean) ?? false;
     const errors: Array<{ index: number; error: string }> = [];
-    const createdClips: Array<{ trackIndex: number; slotIndex: number; lengthInBeats: number; name?: string }> = [];
+    const createdClips: Array<{
+      trackIndex: number; slotIndex: number; lengthInBeats: number;
+      name?: string; requestedName?: string; nameConfirmed?: boolean;
+    }> = [];
     let completed = 0;
 
     // Lazy cursor fetching - only query when needed for Mode A (auto-find empty slots)
@@ -199,17 +259,17 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
           await client.send('clip.create', { trackIndex, slotIndex, lengthInBeats });
 
           // Set clip name if provided
+          let named: { name: string; confirmed: boolean } | undefined;
           if (clip.name) {
-            await client.send('clip.select', { trackIndex, slotIndex });
-            await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
-            await client.send('clip.setName', { name: clip.name });
+            named = await selectAndNameClip(client, config, trackIndex, slotIndex, clip.name);
           }
 
           createdClips.push({
             trackIndex: clip.trackIndex,
             slotIndex: clip.slotIndex,
             lengthInBeats,
-            ...(clip.name && { name: clip.name })
+            // The name the DAW reports, plus whether it matches what was asked
+            ...(named && { name: named.name, requestedName: clip.name, nameConfirmed: named.confirmed })
           });
           completed++;
           continue;
@@ -257,17 +317,17 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
         await client.send('clip.create', { trackIndex, slotIndex, lengthInBeats });
 
         // Set clip name if provided
+        let named: { name: string; confirmed: boolean } | undefined;
         if (clip.name) {
-          await client.send('clip.select', { trackIndex, slotIndex });
-          await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
-          await client.send('clip.setName', { name: clip.name });
+          named = await selectAndNameClip(client, config, trackIndex, slotIndex, clip.name);
         }
 
         createdClips.push({
           trackIndex: toUser(trackIndex),
           slotIndex: toUser(slotIndex),
           lengthInBeats,
-          ...(clip.name && { name: clip.name })
+          // The name the DAW reports, plus whether it matches what was asked
+          ...(named && { name: named.name, requestedName: clip.name, nameConfirmed: named.confirmed })
         });
         completed++;
       } catch (e) {
@@ -275,10 +335,13 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
       }
     }
 
+    const unconfirmed = createdClips.filter(c => c.nameConfirmed === false).length;
     return successResult({
-      success: errors.length === 0,
+      // A clip created but not named as asked is not a clean success
+      success: errors.length === 0 && unconfirmed === 0,
       completed,
       failed: errors.length,
+      unconfirmed,
       createdClips,
       ...(errors.length > 0 && { errors })
     });

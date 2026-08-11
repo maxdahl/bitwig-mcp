@@ -12,8 +12,62 @@
 import { handleSetClipLength } from '/home/max/workspace/programming/bitwig/bitwig-mcp/mcp-server/dist/handlers/clips.js';
 import { handleGetClipStats } from '/home/max/workspace/programming/bitwig/bitwig-mcp/mcp-server/dist/handlers/analysis.js';
 import { handleBatchSetNoteProperties } from '/home/max/workspace/programming/bitwig/bitwig-mcp/mcp-server/dist/handlers/notes.js';
+import { handleBatchCreateClips } from '/home/max/workspace/programming/bitwig/bitwig-mcp/mcp-server/dist/handlers/clips.js';
 
 const CONFIG = { mcp: { selectionDelayMs: 0 }, gridResolution: 16 };
+const NAMING_CONFIG = { mcp: { selectionDelayMs: 200 }, gridResolution: 16 };
+
+/**
+ * Bridge that models the thing this branch is about: clip.setName renames
+ * whatever the CURSOR is on, and the cursor takes time to follow a select.
+ */
+function makeNamingBridge({ cursorLagMs = 0, cursorMoves = true } = {}) {
+  const state = {
+    cursor: { trackIndex: 9, slotIndex: 9 },   // somewhere else to start
+    names: new Map(),                          // "t:s" -> name
+    sent: []
+  };
+  let pendingSelect = null;
+  const applyPending = () => {
+    if (pendingSelect && Date.now() >= pendingSelect.at) {
+      state.cursor = pendingSelect.target;
+      pendingSelect = null;
+    }
+  };
+  const key = c => `${c.trackIndex}:${c.slotIndex}`;
+  return {
+    state,
+    async send(method, p) {
+      applyPending();
+      state.sent.push({ method, p });
+      switch (method) {
+        case 'clip.getSelection':
+          return { ...state.cursor, hasContent: true, trackName: 'T',
+                   clipName: state.names.get(key(state.cursor)) ?? '' };
+        case 'clip.select':
+          if (cursorMoves) {
+            pendingSelect = { target: { trackIndex: p.trackIndex, slotIndex: p.slotIndex },
+                              at: Date.now() + cursorLagMs };
+          }
+          return { success: true };
+        case 'clip.setName':
+          // The extension refuses when the cursor is not on the stated target
+          if (p.trackIndex !== undefined
+              && (p.trackIndex !== state.cursor.trackIndex || p.slotIndex !== state.cursor.slotIndex)) {
+            throw new Error('Refusing to rename: the cursor is elsewhere');
+          }
+          state.names.set(key(state.cursor), p.name);
+          return { success: true };
+        case 'clip.create': case 'clip.delete':
+          return { success: true };
+        case 'clip.hasContent':
+          return { hasContent: false };
+        default:
+          throw new Error(`naming bridge: unexpected ${method}`);
+      }
+    }
+  };
+}
 
 function makeBridge({ selection = { trackIndex: 1, slotIndex: 2 }, notes = [] } = {}) {
   const state = { sent: [], length: null };
@@ -120,6 +174,40 @@ const check = (label, ok, detail = '') => {
   });
   check('a note with nothing to set is not counted as completed',
     data.completed === 0 && data.failed === 1,
+    `completed=${data.completed} failed=${data.failed}`);
+}
+
+// --- naming a created clip cannot hit a bystander ------------------------
+const runNaming = async (args, opts) => {
+  const bridge = makeNamingBridge(opts);
+  const result = await handleBatchCreateClips({ client: bridge, config: NAMING_CONFIG, args });
+  const text = result.content[0].text;
+  const body = text.startsWith('Error: ') ? text.slice(7) : text;
+  let data;
+  try { data = JSON.parse(body); } catch { data = { message: body }; }
+  return { bridge, data };
+};
+{
+  const { data, bridge } = await runNaming({
+    clips: [{ trackIndex: 1, slotIndex: 1, lengthInBeats: 4, name: 'Test Clip' }]
+  }, { cursorLagMs: 50 });
+  check('a name applied after the cursor catches up is confirmed',
+    data.createdClips?.[0]?.nameConfirmed === true, JSON.stringify(data.createdClips?.[0]));
+  check('  ...and the name landed on the target clip, not the old cursor',
+    bridge.state.names.get('0:0') === 'Test Clip' && !bridge.state.names.has('9:9'),
+    JSON.stringify([...bridge.state.names]));
+  check('  ...and the reported name comes from the DAW',
+    data.createdClips[0].name === 'Test Clip' && data.createdClips[0].requestedName === 'Test Clip');
+}
+{
+  // Cursor never arrives: the old behaviour renamed whatever was selected
+  const { data, bridge } = await runNaming({
+    clips: [{ trackIndex: 1, slotIndex: 1, lengthInBeats: 4, name: 'Test Clip' }]
+  }, { cursorMoves: false });
+  check('a cursor that never arrives does NOT rename the wrong clip',
+    !bridge.state.names.has('9:9'), JSON.stringify([...bridge.state.names]));
+  check('  ...and it is reported as a failure, not a success',
+    data.failed === 1 && data.success === false,
     `completed=${data.completed} failed=${data.failed}`);
 }
 

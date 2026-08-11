@@ -860,6 +860,35 @@ that takes the wrong clip with it passes a track-2-only check.
 
 ---
 
+### Test 3.6b: Naming A New Clip Cannot Rename A Different One
+
+**Human action:** Select a clip on track 1, slot 1 and give it a name you will
+recognise, e.g. `DO NOT RENAME`
+
+**Prompt:** "Create a 4 beat clip on track 2, slot 1 called 'Verse A'"
+
+**Expected:**
+- `createdClips` reports `name: "Verse A"`, `requestedName: "Verse A"` and
+  **`nameConfirmed: true`**
+- The reported `name` comes from the DAW, not from the request
+
+**Verify in Bitwig:** the new clip on track 2 is called `Verse A`, **and the
+clip on track 1 slot 1 is still called `DO NOT RENAME`**
+
+That second check is the test. `clip.setName` renames whatever the cursor is
+on - there is no way to name a slot directly - so creating and naming means
+selecting first and hoping the cursor arrived. Until 2026-08-11 that was a
+fixed 400ms sleep with no check: if the cursor had not moved, the name landed
+on the previously selected clip and the response still claimed the new clip
+had it.
+
+Now the selection is polled until it reports the target, and the coordinates
+are passed to the rename so the extension refuses if the cursor still
+disagrees. A failure looks like an error saying the clip was created but not
+named - never a silently renamed bystander.
+
+---
+
 ### Test 3.7: Writes Say Which Clip They Touched
 
 **Human action:** Select a clip on track 1, slot 1 in Bitwig
