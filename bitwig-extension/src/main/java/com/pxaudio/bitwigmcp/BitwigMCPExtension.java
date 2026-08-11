@@ -15,6 +15,7 @@ public class BitwigMCPExtension extends ControllerExtension {
     private Arranger arranger;
     private Project project;
     private TrackBank trackBank;
+    private DeviceBank[] deviceBanks;
     private SceneBank sceneBank;
     private CursorTrack cursorTrack;
     private Clip cursorClip;
@@ -94,6 +95,7 @@ public class BitwigMCPExtension extends ControllerExtension {
         transport.timeSignature().markInterested();
 
         // Mark track bank values as interested
+        deviceBanks = new DeviceBank[trackBank.getSizeOfBank()];
         for (int i = 0; i < trackBank.getSizeOfBank(); i++) {
             Track track = trackBank.getItemAt(i);
             track.exists().markInterested();
@@ -119,6 +121,20 @@ public class BitwigMCPExtension extends ControllerExtension {
                 slot.isRecording().markInterested();
                 slot.isPlaybackQueued().markInterested();
             }
+
+            // Device chain bank for this track
+            DeviceBank deviceBank = track.createDeviceBank(config.getDevices());
+            for (int k = 0; k < deviceBank.getSizeOfBank(); k++) {
+                Device device = deviceBank.getItemAt(k);
+                device.exists().markInterested();
+                device.name().markInterested();
+                device.presetName().markInterested();
+                device.isEnabled().markInterested();
+                device.isPlugin().markInterested();
+                device.deviceType().markInterested();
+                device.position().markInterested();
+            }
+            deviceBanks[i] = deviceBank;
 
             // Observer for slot selection on this track
             // This catches clip selection on ANY track, not just cursorTrack
@@ -173,6 +189,13 @@ public class BitwigMCPExtension extends ControllerExtension {
 
     public TrackBank getTrackBank() {
         return trackBank;
+    }
+
+    public DeviceBank getDeviceBank(int trackIndex) {
+        if (trackIndex < 0 || trackIndex >= deviceBanks.length) {
+            return null;
+        }
+        return deviceBanks[trackIndex];
     }
 
     public CursorTrack getCursorTrack() {

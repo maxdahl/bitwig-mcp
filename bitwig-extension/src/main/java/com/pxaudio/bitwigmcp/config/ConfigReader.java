@@ -25,6 +25,7 @@ public class ConfigReader {
     private int gridResolution = 16;          // 1/16th notes
     private int cursorClipLengthBeats = 128;  // 32 bars × 4 beats
     private int clipKeys = 128;
+    private int devices = 16;                 // Device chain bank size per track
 
     // Calculated values
     private double stepSize;
@@ -61,6 +62,7 @@ public class ConfigReader {
                 if (bitwig.has("port")) port = bitwig.get("port").getAsInt();
                 if (bitwig.has("cursorClipLengthBeats")) cursorClipLengthBeats = bitwig.get("cursorClipLengthBeats").getAsInt();
                 if (bitwig.has("scenes")) scenes = bitwig.get("scenes").getAsInt();
+                if (bitwig.has("devices")) devices = bitwig.get("devices").getAsInt();
             }
 
             // Calculate derived values
@@ -109,4 +111,5 @@ public class ConfigReader {
     public double getStepSize() { return stepSize; }
     public int getClipSteps() { return clipSteps; }
     public int getClipKeys() { return clipKeys; }
+    public int getDevices() { return devices; }
 }

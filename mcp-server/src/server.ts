@@ -21,6 +21,7 @@ import { handleBatchListClips, handleBatchCreateClips, handleBatchDeleteClips, h
 import { handleBatchGetNotes, handleBatchSetNotes, handleBatchClearNotes, handleBatchMoveNotes, handleBatchSetNoteProperties, handleTransposeClip, handleTransposeRange } from './handlers/notes.js';
 import { handleGetClipStats } from './handlers/analysis.js';
 import { handleBatchCreateEuclidPattern } from './handlers/euclid.js';
+import { handleListDevices } from './handlers/devices.js';
 
 /** Handler type for tools that need HandlerContext */
 type ToolHandler = (ctx: HandlerContext) => Promise<ToolResult>;
@@ -30,6 +31,9 @@ function createToolRegistry(): Map<string, ToolHandler> {
   return new Map<string, ToolHandler>([
     // Project (get_daws handled separately - doesn't need context)
     ['get_project_info', handleGetProjectInfo],
+
+    // Devices
+    ['list_devices', handleListDevices],
 
     // Tracks
     ['list_tracks', handleListTracks],

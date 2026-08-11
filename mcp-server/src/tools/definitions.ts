@@ -46,6 +46,20 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: { type: 'object', properties: { ...dawParam }, required: [] }
     },
 
+    // Device tools
+    {
+      name: 'list_devices',
+      description: 'List the device chain on a track: name, enabled state, plugin/native type, and preset name for each device, in chain order.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...dawParam,
+          trackIndex: { type: 'integer', description: 'Track number, 1-based' }
+        },
+        required: ['trackIndex']
+      }
+    },
+
     // MIDI Clip tools
     {
       name: 'transpose_clip',
