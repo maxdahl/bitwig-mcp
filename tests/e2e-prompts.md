@@ -546,24 +546,51 @@ the clip back and tell me exactly where each note is."
 - The read-back reports beats **0, 1.5, 2.25 and 3.75** - the fractions intact
 - `get_clip_stats` `beatGrid` has entries at indices 0, 6, 9 and 15 (index =
   beat x 4 at 1/16 resolution)
+- `get_clip_stats` `analysis.chords` has **4 entries**, at beats **0, 1.5,
+  2.25 and 3.75** - the same fractions, not floored to 0, 1, 2, 3. Each entry
+  holds exactly one note
 
 **Verify in Bitwig:** Notes sit off the beat, not snapped to beats 0-3
 
-**Known failure (2026-08-11):** `get_clip_stats` reports these correctly in
-`beatGrid` but **truncates them in `analysis.chords`** - 1.5 is reported as
-1, 3.75 as 3. It floors rather than rounds, so every sub-beat position
-collapses onto the beat below it. The notes themselves are written correctly;
-only that one field lies.
-
-This matters because `analysis.chords` is the readable view of a clip and the
-obvious thing to consult when asking what is in one. Anything reconstructing
-rhythm from it gets every off-beat dragged onto the downbeat, silently - a
-read-modify-write through that field would quantize a clip while appearing to
-preserve it.
+**Regression history (2026-08-11):** `analysis.chords` used to report these
+truncated - 1.5 as 1, 3.75 as 3 - because it bucketed notes into fixed 1-beat
+windows and reported the window start as `beat`. The notes were always
+written correctly; only that field lied. Fixed in
+`mcp-server/src/music-analysis.ts`, which now groups by real onset within an
+explicit tolerance. The `analysis.chords` assertion above is what catches a
+regression.
 
 Nothing in the suite caught this before, because every existing note test
 places notes on whole beats. **Any new note test should use at least one
 off-beat position.**
+
+---
+
+### Test 4.11b: A Melodic Run Is Not Reported As A Chord
+
+**Human action:** Select clip on track 1, slot 1, and clear it first
+
+**Prompt:** "Add these notes to the selected clip: C4 at beat 0, E4 at beat
+0.25, G4 at beat 0.5, B4 at beat 0.75. Then add C4, E4 and G4 all together at
+beat 2. Velocity 100, duration 0.25. Read the clip back and tell me what
+`analysis.chords` says."
+
+**Expected:**
+- 7 notes written
+- `analysis.chords` has **5 entries**, not 2
+- The first four are single notes at beats 0, 0.25, 0.5 and 0.75, each with
+  `chord: null` - four 1/16 notes in a row are a run, not harmony
+- The fifth is at beat 2, `midiNotes: [60, 64, 67]`, `chord: "CM"` - notes
+  that really do start together still group into one chord
+
+**Verify in Bitwig:** Four separate 1/16 notes climbing at the start of bar 1,
+one three-note stack at beat 2
+
+The same 1-beat bucketing that truncated positions in Test 4.11 also merged
+everything inside a beat into one entry. The scale run above came back as a
+single `Cmaj7` at beat 0 - harmony that was never played, plus a note count
+that no longer matched the clip. **A failure here looks like fewer entries
+than expected, not an error.**
 
 ---
 

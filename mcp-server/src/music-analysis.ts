@@ -5,8 +5,17 @@
 
 import { Chord, Scale, Note, Interval } from 'tonal';
 
+/**
+ * Notes whose onsets lie within this many beats of each other are treated as
+ * one chord. 0.02 beats is ~10ms at 120 BPM: enough to absorb float noise,
+ * well under a 1/64th note (0.0625 beats), so distinct notes never merge.
+ * Live-played chords can spread wider than this and will come back as
+ * separate entries - pass a larger tolerance for humanized material.
+ */
+export const DEFAULT_CHORD_TOLERANCE = 0.02;
+
 interface ChordInfo {
-  beat: number;
+  beat: number;         // real onset of the first note in the group
   midiNotes: number[];
   noteNames: string[];
   chord: string | null;
@@ -69,47 +78,47 @@ function detectChord(midiNotes: number[]): { chord: string | null; type: string 
 }
 
 /**
- * Group notes by beat and detect chords
+ * Group notes that start at the same time and detect chords.
+ *
+ * Notes count as simultaneous when their onsets are within `tolerance` beats
+ * of the group's first onset. The reported `beat` is the real onset of that
+ * first note, never a rounded or truncated one.
  */
 function analyzeChords(
   notes: Array<{ x: number; y: number }>,
-  beatsPerChord: number = 1
+  tolerance: number = DEFAULT_CHORD_TOLERANCE
 ): ChordInfo[] {
   if (notes.length === 0) {
     return [];
   }
 
-  // Group notes by beat
-  const notesByBeat = new Map<number, number[]>();
+  // Group by onset: a new group starts as soon as a note falls outside the
+  // tolerance window of the current group's onset
+  const groups: Array<{ beat: number; midiNotes: number[] }> = [];
 
-  for (const note of notes) {
-    const beat = Math.floor(note.x / beatsPerChord) * beatsPerChord;
-    if (!notesByBeat.has(beat)) {
-      notesByBeat.set(beat, []);
+  for (const note of [...notes].sort((a, b) => a.x - b.x)) {
+    const current = groups[groups.length - 1];
+    if (current && note.x - current.beat <= tolerance) {
+      current.midiNotes.push(note.y);
+    } else {
+      groups.push({ beat: note.x, midiNotes: [note.y] });
     }
-    notesByBeat.get(beat)!.push(note.y);
   }
 
-  // Analyze each beat
-  const chords: ChordInfo[] = [];
-
-  for (const [beat, midiNotes] of notesByBeat) {
+  return groups.map(({ beat, midiNotes }) => {
     // Remove duplicates and sort
     const uniqueNotes = [...new Set(midiNotes)].sort((a, b) => a - b);
     const noteNames = uniqueNotes.map(midiToNoteName);
     const { chord, type } = detectChord(uniqueNotes);
 
-    chords.push({
+    return {
       beat,
       midiNotes: uniqueNotes,
       noteNames,
       chord,
       type
-    });
-  }
-
-  // Sort by beat
-  return chords.sort((a, b) => a.beat - b.beat);
+    };
+  });
 }
 
 /**
@@ -208,9 +217,9 @@ function findRootNote(pitchClasses: number[]): string | null {
 export function analyzeMusic(
   notes: Array<{ x: number; y: number }>,
   pitchClasses: number[],
-  beatsPerChord: number = 1
+  chordTolerance: number = DEFAULT_CHORD_TOLERANCE
 ): MusicAnalysis {
-  const chords = analyzeChords(notes, beatsPerChord);
+  const chords = analyzeChords(notes, chordTolerance);
   const suggestedScales = suggestScales(pitchClasses);
   const suggestedKey = estimateKey(pitchClasses);
   const rootNote = findRootNote(pitchClasses);
