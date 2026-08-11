@@ -40,19 +40,19 @@ const DEFAULTS: Config = {
 
 /**
  * Get the config file path for the current platform.
- * - Linux: ~/.config/daw-mcp/config.json
- * - macOS: ~/Library/Application Support/daw-mcp/config.json
- * - Windows: %APPDATA%\daw-mcp\config.json
+ * - Linux: ~/.config/bitwig-mcp/config.json
+ * - macOS: ~/Library/Application Support/bitwig-mcp/config.json
+ * - Windows: %APPDATA%\bitwig-mcp\config.json
  */
 function getConfigPath(): string {
   const platform = os.platform();
 
   if (platform === 'win32') {
-    return path.join(process.env.APPDATA || os.homedir(), 'daw-mcp', 'config.json');
+    return path.join(process.env.APPDATA || os.homedir(), 'bitwig-mcp', 'config.json');
   } else if (platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', 'daw-mcp', 'config.json');
+    return path.join(os.homedir(), 'Library', 'Application Support', 'bitwig-mcp', 'config.json');
   } else {
-    return path.join(os.homedir(), '.config', 'daw-mcp', 'config.json');
+    return path.join(os.homedir(), '.config', 'bitwig-mcp', 'config.json');
   }
 }
 

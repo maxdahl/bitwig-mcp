@@ -1,6 +1,6 @@
-# DAW MCP
+# Bitwig MCP
 
-Bring AI into your music production workflow. DAW MCP connects Claude to Bitwig Studio, letting you have a conversation about your music while Claude reads, creates, and modifies MIDI clips in real-time.
+Bring AI into your music production workflow. Bitwig MCP connects Claude to Bitwig Studio, letting you have a conversation about your music while Claude reads, creates, and modifies MIDI clips in real-time.
 
 <!-- TODO: Add demo GIF showing a conversation creating a bassline variation -->
 
@@ -63,8 +63,8 @@ Download the latest release ZIP from [Releases](../../releases) and extract it s
 
 You'll get:
 ```
-daw-mcp-0.8.2/
-├── BitwigMCP.bwextension    # Bitwig extension
+bitwig-mcp-0.8.4/
+├── bitwig-mcp.bwextension    # Bitwig extension
 ├── mcp-server.js            # The bridge (runs on Node.js)
 ├── config.example.json      # Optional configuration
 └── README.md
@@ -72,7 +72,7 @@ daw-mcp-0.8.2/
 
 ### 2. Install the Bitwig Extension
 
-Copy `BitwigMCP.bwextension` to your extensions folder:
+Copy `bitwig-mcp.bwextension` to your extensions folder:
 
 | Platform | Location |
 |----------|----------|
@@ -80,7 +80,7 @@ Copy `BitwigMCP.bwextension` to your extensions folder:
 | **macOS** | `~/Documents/Bitwig Studio/Extensions/` |
 | **Linux** | `~/Bitwig Studio/Extensions/` |
 
-Then in Bitwig: **Settings → Controllers → + Add Controller → select "PX-Audio" → Bitwig MCP Bridge**
+Then in Bitwig: **Settings → Controllers → + Add Controller → select "mxrd" → Bitwig MCP Bridge**
 
 You should see: *"Bitwig MCP Bridge started on port 8181"*
 
@@ -106,7 +106,7 @@ Add this (create the file if it doesn't exist):
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "node",
       "args": ["/full/path/to/mcp-server.js"],
       "transport": "stdio"
@@ -119,7 +119,7 @@ Add this (create the file if it doesn't exist):
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "cmd",
       "args": ["/c", "node", "C:\\Users\\YOU\\path\\to\\mcp-server.js"],
       "transport": "stdio"
@@ -140,7 +140,7 @@ Add to your Claude Code settings (`~/.claude.json` or project's `.claude/setting
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "node",
       "args": ["/full/path/to/mcp-server.js"],
       "transport": "stdio"
@@ -153,7 +153,7 @@ Add to your Claude Code settings (`~/.claude.json` or project's `.claude/setting
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "cmd",
       "args": ["/c", "node", "C:\\Users\\YOU\\path\\to\\mcp-server.js"],
       "transport": "stdio"
@@ -197,9 +197,9 @@ For custom settings, create a config file:
 
 | Platform | Location |
 |----------|----------|
-| **Windows** | `%APPDATA%\daw-mcp\config.json` |
-| **macOS** | `~/Library/Application Support/daw-mcp/config.json` |
-| **Linux** | `~/.config/daw-mcp/config.json` |
+| **Windows** | `%APPDATA%\bitwig-mcp\config.json` |
+| **macOS** | `~/Library/Application Support/bitwig-mcp/config.json` |
+| **Linux** | `~/.config/bitwig-mcp/config.json` |
 
 ```json
 {
@@ -233,10 +233,10 @@ See `config.example.json` in the release for all options.
 If you want to build from source instead of using the release:
 
 ```bash
-git clone https://github.com/ptaczek/daw-mcp.git
-cd daw-mcp
+git clone https://github.com/maxdahl/bitwig-mcp.git
+cd bitwig-mcp
 ./scripts/release.sh 1.0.0
-# Output: release/daw-mcp-1.0.0.zip
+# Output: release/bitwig-mcp-1.0.0.zip
 ```
 
 Requires: Node.js 18+, Java 11+ (JDK), Gradle 8.x

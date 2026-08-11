@@ -67,7 +67,7 @@ function createToolRegistry(): Map<string, ToolHandler> {
 export function createServer(config: Config, client: DAWClient): Server {
   const server = new Server(
     {
-      name: 'daw-mcp',
+      name: 'bitwig-mcp',
       version: '1.0.0',
     },
     {

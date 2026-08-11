@@ -1,4 +1,4 @@
-# DAW MCP Protocol Specification
+# Bitwig MCP Protocol Specification
 
 JSON-RPC 2.0 protocol over TCP for communication between the MCP server and the Bitwig extension.
 

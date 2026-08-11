@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * DAW MCP Server - Entry point.
+ * Bitwig MCP Server - Entry point.
  * Bridges Claude to Bitwig Studio via MCP protocol.
  */
 
@@ -23,7 +23,7 @@ const server = createServer(config, client);
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`DAW MCP server running on stdio (Bitwig port ${config.bitwig.port})`);
+  console.error(`Bitwig MCP server running on stdio (Bitwig port ${config.bitwig.port})`);
 }
 
 main().catch(console.error);

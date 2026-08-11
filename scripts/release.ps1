@@ -1,4 +1,4 @@
-# Release script for daw-mcp (Windows)
+# Release script for bitwig-mcp (Windows)
 # Creates a distributable ZIP file with all components
 # Usage: .\release.ps1 [version]
 
@@ -14,10 +14,10 @@ if (-not $Version) {
     $Version = $packageJson.version
 }
 
-$ReleaseDir = "release\daw-mcp-$Version"
-$ZipFile = "release\daw-mcp-$Version.zip"
+$ReleaseDir = "release\bitwig-mcp-$Version"
+$ZipFile = "release\bitwig-mcp-$Version.zip"
 
-Write-Host "=== Building daw-mcp release v$Version ===" -ForegroundColor Cyan
+Write-Host "=== Building bitwig-mcp release v$Version ===" -ForegroundColor Cyan
 
 # Clean previous release
 if (Test-Path "release") {
@@ -30,7 +30,7 @@ Write-Host "Building Bitwig extension..." -ForegroundColor Yellow
 Push-Location "bitwig-extension"
 & cmd /c "gradle build -q"
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed" }
-Copy-Item "build\libs\*.bwextension" "..\$ReleaseDir\BitwigMCP.bwextension"
+Copy-Item "build\libs\*.bwextension" "..\$ReleaseDir\bitwig-mcp.bwextension"
 Pop-Location
 
 # 2. Bundle MCP server
@@ -48,7 +48,7 @@ Copy-Item "docs\example-config.json" "$ReleaseDir\config.example.json"
 # 4. Create README
 Write-Host "Creating README..." -ForegroundColor Yellow
 $ReadmeContent = @'
-# DAW MCP - Control Bitwig Studio from Claude
+# Bitwig MCP - Control Bitwig Studio from Claude
 
 MCP server for controlling Bitwig Studio from Claude.
 
@@ -56,7 +56,7 @@ MCP server for controlling Bitwig Studio from Claude.
 
 ### 1. Bitwig Studio
 
-Copy `BitwigMCP.bwextension` to your Bitwig extensions folder:
+Copy `bitwig-mcp.bwextension` to your Bitwig extensions folder:
 - **Linux**: `~/.BitwigStudio/extensions/`
 - **macOS**: `~/Documents/Bitwig Studio/Extensions/`
 - **Windows**: `%USERPROFILE%\Documents\Bitwig Studio\Extensions\`
@@ -71,7 +71,7 @@ Add to your Claude Code config (`~/.claude/claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "node",
       "args": ["/path/to/mcp-server.js"]
     }
@@ -83,7 +83,7 @@ Add to your Claude Code config (`~/.claude/claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "daw": {
+    "bitwig": {
       "command": "cmd",
       "args": ["/c", "node", "C:\\path\\to\\mcp-server.js"]
     }
@@ -94,9 +94,9 @@ Add to your Claude Code config (`~/.claude/claude_desktop_config.json`):
 ### 3. Configuration (Optional)
 
 Copy `config.example.json` to your config directory:
-- **Linux**: `~/.config/daw-mcp/config.json`
-- **macOS**: `~/Library/Application Support/daw-mcp/config.json`
-- **Windows**: `%APPDATA%\daw-mcp\config.json`
+- **Linux**: `~/.config/bitwig-mcp/config.json`
+- **macOS**: `~/Library/Application Support/bitwig-mcp/config.json`
+- **Windows**: `%APPDATA%\bitwig-mcp\config.json`
 
 ## Usage
 
@@ -113,7 +113,7 @@ Once installed, Claude can control Bitwig with commands like:
 
 ## More Info
 
-https://github.com/yourusername/daw-mcp
+https://github.com/maxdahl/bitwig-mcp
 '@
 Set-Content -Path "$ReleaseDir\README.md" -Value $ReadmeContent
 

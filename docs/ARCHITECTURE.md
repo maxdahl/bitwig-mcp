@@ -1,4 +1,4 @@
-# DAW MCP Architecture
+# Bitwig MCP Architecture
 
 ## Overview
 
@@ -135,9 +135,9 @@ Shared config file, read by both the MCP server and `ConfigReader.java`:
 
 | Platform | Path |
 |----------|------|
-| Linux | `~/.config/daw-mcp/config.json` |
-| macOS | `~/Library/Application Support/daw-mcp/config.json` |
-| Windows | `%APPDATA%\daw-mcp\config.json` |
+| Linux | `~/.config/bitwig-mcp/config.json` |
+| macOS | `~/Library/Application Support/bitwig-mcp/config.json` |
+| Windows | `%APPDATA%\bitwig-mcp\config.json` |
 
 See `docs/example-config.json` for all options.
 

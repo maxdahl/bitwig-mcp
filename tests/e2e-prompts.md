@@ -1,6 +1,6 @@
-# DAW MCP End-to-End Tests
+# Bitwig MCP End-to-End Tests
 
-Interactive test prompts for validating the DAW MCP server against Bitwig Studio.
+Interactive test prompts for validating the Bitwig MCP server against Bitwig Studio.
 Run these in a Claude Code session with the MCP connected.
 
 This is the project's only test suite. There are no automated tests - each test
@@ -12,9 +12,9 @@ below has a human action, an expected result, and something to verify in Bitwig.
 
 Create/update your config file with all tools enabled:
 
-**Linux:** `~/.config/daw-mcp/config.json`
-**macOS:** `~/Library/Application Support/daw-mcp/config.json`
-**Windows:** `%APPDATA%\daw-mcp\config.json`
+**Linux:** `~/.config/bitwig-mcp/config.json`
+**macOS:** `~/Library/Application Support/bitwig-mcp/config.json`
+**Windows:** `%APPDATA%\bitwig-mcp\config.json`
 
 ```json
 {
