@@ -157,13 +157,13 @@ export function computeClipStats(
 
 /** Handle get_clip_stats */
 export async function handleGetClipStats(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, config, daw, args } = ctx;
+  const { client, config, args } = ctx;
 
   try {
-    await selectClipIfNeeded(dawManager, config, daw, args);
+    await selectClipIfNeeded(client, config, args);
 
     // Get notes from clip
-    const notesResult = await dawManager.send('clip.getNotes', {}, daw) as {
+    const notesResult = await client.send('clip.getNotes', {}) as {
       notes: Array<{ x: number; y: number; velocity: number; duration: number }>;
       clipLength?: number;
     };

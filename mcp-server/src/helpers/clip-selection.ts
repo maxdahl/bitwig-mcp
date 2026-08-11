@@ -3,7 +3,7 @@
  * Handles resolving clip positions from user input or cursor selection.
  */
 
-import { DAWClientManager, DAWType } from '../daw-client.js';
+import { DAWClient } from '../daw-client.js';
 import { Config } from '../config.js';
 import { toInternal } from './indices.js';
 
@@ -12,8 +12,7 @@ import { toInternal } from './indices.js';
  * User input is 1-based, returns 0-based internal indices.
  */
 export async function resolveClipIndices(
-  dawManager: DAWClientManager,
-  daw: DAWType | undefined,
+  client: DAWClient,
   trackIndex?: number,
   slotIndex?: number
 ): Promise<{ trackIndex: number; slotIndex: number }> {
@@ -22,7 +21,7 @@ export async function resolveClipIndices(
     return { trackIndex: toInternal(trackIndex), slotIndex: toInternal(slotIndex) };
   }
 
-  const selection = await dawManager.send('clip.getSelection', {}, daw) as {
+  const selection = await client.send('clip.getSelection', {}) as {
     trackIndex: number;
     slotIndex: number;
     hasContent: boolean;
@@ -31,7 +30,7 @@ export async function resolveClipIndices(
   };
 
   if (selection.trackIndex === -1 || selection.slotIndex === -1) {
-    throw new Error('No clip slot selected. Select a slot in DAW or provide trackIndex/slotIndex (1-based).');
+    throw new Error('No clip slot selected. Select a slot in Bitwig or provide trackIndex/slotIndex (1-based).');
   }
 
   // Selection from cursor is already 0-based (internal format)
@@ -40,19 +39,17 @@ export async function resolveClipIndices(
 
 /** Check if a specific slot has content (uses 0-based internal indices) */
 export async function slotHasContent(
-  dawManager: DAWClientManager,
-  daw: DAWType | undefined,
+  client: DAWClient,
   trackIndex: number,
   slotIndex: number
 ): Promise<boolean> {
-  const result = await dawManager.send('clip.hasContent', { trackIndex, slotIndex }, daw) as { hasContent: boolean };
+  const result = await client.send('clip.hasContent', { trackIndex, slotIndex }) as { hasContent: boolean };
   return result.hasContent;
 }
 
 /** Find N empty slots starting from startSlot (uses 0-based internal indices) */
 export async function findEmptySlots(
-  dawManager: DAWClientManager,
-  daw: DAWType | undefined,
+  client: DAWClient,
   trackIndex: number,
   startSlot: number,
   count: number
@@ -62,7 +59,7 @@ export async function findEmptySlots(
   requested: number;
   sceneCount: number;
 }> {
-  return await dawManager.send('clip.findEmptySlots', { trackIndex, startSlot, count }, daw) as {
+  return await client.send('clip.findEmptySlots', { trackIndex, startSlot, count }) as {
     emptySlots: number[];
     found: number;
     requested: number;
@@ -72,24 +69,22 @@ export async function findEmptySlots(
 
 /** Select clip if needed (resolve indices and select if provided) */
 export async function selectClipIfNeeded(
-  dawManager: DAWClientManager,
+  client: DAWClient,
   config: Config,
-  daw: DAWType | undefined,
   args: Record<string, unknown>
 ): Promise<void> {
   const indices = await resolveClipIndices(
-    dawManager,
-    daw,
+    client,
     args.trackIndex as number | undefined,
     args.slotIndex as number | undefined
   );
 
   // Only select if indices were explicitly provided (not from cursor)
   if (args.trackIndex !== undefined && args.slotIndex !== undefined) {
-    await dawManager.send('clip.select', {
+    await client.send('clip.select', {
       trackIndex: indices.trackIndex,
       slotIndex: indices.slotIndex
-    }, daw);
+    });
     // Delay to ensure cursor clip follows the selection
     await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
   }

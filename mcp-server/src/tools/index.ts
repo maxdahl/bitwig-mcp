@@ -2,4 +2,4 @@
  * Tools module exports.
  */
 
-export { createToolDefinitions, dawParam } from './definitions.js';
+export { createToolDefinitions } from './definitions.js';

@@ -9,4 +9,3 @@ export {
   findEmptySlots,
   selectClipIfNeeded
 } from './clip-selection.js';
-export { resolveDaw } from './daw-resolution.js';

@@ -28,7 +28,7 @@ interface ClipResult {
 
 /** Handle batch_create_euclid_pattern (multi-track, multi-clip) */
 export async function handleBatchCreateEuclidPattern(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, config, daw, args } = ctx;
+  const { client, config, args } = ctx;
 
   const tracks = args.tracks as TrackInput[];
   const results: ClipResult[] = [];
@@ -49,24 +49,24 @@ export async function handleBatchCreateEuclidPattern(ctx: HandlerContext): Promi
           const internalSlot = toInternal(slotIndex);
 
           // Select the clip
-          await dawManager.send('clip.select', { trackIndex: internalTrack, slotIndex: internalSlot }, daw);
+          await client.send('clip.select', { trackIndex: internalTrack, slotIndex: internalSlot });
           await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
 
           // Smart clearing: only clear notes at pitches we're about to pattern
           const pitchesToClear = [...new Set(clipInput.patterns.map(p => p.pitch))];
           for (const pitch of pitchesToClear) {
-            await dawManager.send('clip.clearNotesAtPitch', { pitch }, daw);
+            await client.send('clip.clearNotesAtPitch', { pitch });
           }
         } else {
           // Scenario 1: Create new clip
           const lengthBeats = clipInput.lengthBeats ?? 4;
 
           // Find empty slot on this track using findEmptySlots
-          const findResult = await dawManager.send('clip.findEmptySlots', {
+          const findResult = await client.send('clip.findEmptySlots', {
             trackIndex: internalTrack,
             startSlot: 0,
             count: 1
-          }, daw) as { emptySlots: number[]; sceneCount: number };
+          }) as { emptySlots: number[]; sceneCount: number };
 
           if (!findResult.emptySlots || findResult.emptySlots.length === 0) {
             euclidErrors.push({ trackIndex, error: `No empty slots available on track ${trackIndex}` });
@@ -77,19 +77,19 @@ export async function handleBatchCreateEuclidPattern(ctx: HandlerContext): Promi
           slotIndex = toUser(emptySlot);
 
           // Create the clip
-          await dawManager.send('clip.create', {
+          await client.send('clip.create', {
             trackIndex: internalTrack,
             slotIndex: emptySlot,
             lengthInBeats: lengthBeats
-          }, daw);
+          });
 
           // Select the new clip
-          await dawManager.send('clip.select', { trackIndex: internalTrack, slotIndex: emptySlot }, daw);
+          await client.send('clip.select', { trackIndex: internalTrack, slotIndex: emptySlot });
           await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
 
           // Set clip name if provided
           if (clipInput.name) {
-            await dawManager.send('clip.setName', { name: clipInput.name }, daw);
+            await client.send('clip.setName', { name: clipInput.name });
           }
 
           created = true;
@@ -99,25 +99,16 @@ export async function handleBatchCreateEuclidPattern(ctx: HandlerContext): Promi
         const lengthBeats = clipInput.lengthBeats ?? 4;
         const notes = patternsToNotes(clipInput.patterns, lengthBeats);
 
-        // Quantize for Bitwig if needed
-        const quantizedNotes = notes.map(note => {
-          if (daw === 'bitwig') {
-            return {
-              ...note,
-              x: quantizeForBitwig(note.x, config),
-              duration: quantizeForBitwig(note.duration, config)
-            };
-          }
-          return note;
-        });
+        // Bitwig quantizes notes to the grid (API limitation)
+        const quantizedNotes = notes.map(note => ({
+          ...note,
+          x: quantizeForBitwig(note.x, config),
+          duration: quantizeForBitwig(note.duration, config)
+        }));
 
-        // Send notes
-        if (daw === 'ableton') {
-          await dawManager.send('clip.setNotes', { notes: quantizedNotes }, daw);
-        } else {
-          for (const note of quantizedNotes) {
-            await dawManager.send('clip.setNote', note as unknown as Record<string, unknown>, daw);
-          }
+        // Bitwig has no batch note write - send one by one
+        for (const note of quantizedNotes) {
+          await client.send('clip.setNote', note as unknown as Record<string, unknown>);
         }
 
         results.push({

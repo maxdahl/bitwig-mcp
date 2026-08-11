@@ -41,23 +41,16 @@ if ($LASTEXITCODE -ne 0) { throw "npm bundle failed" }
 Copy-Item "dist\mcp-server.js" "..\$ReleaseDir\"
 Pop-Location
 
-# 3. Copy Ableton extension
-Write-Host "Copying Ableton extension..." -ForegroundColor Yellow
-New-Item -ItemType Directory -Path "$ReleaseDir\AbletonMCP" -Force | Out-Null
-Copy-Item -Recurse "ableton-extension\*" "$ReleaseDir\AbletonMCP\"
-# Remove any __pycache__ directories
-Get-ChildItem -Path "$ReleaseDir\AbletonMCP" -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-
-# 4. Copy example config
+# 3. Copy example config
 Write-Host "Copying example config..." -ForegroundColor Yellow
 Copy-Item "docs\example-config.json" "$ReleaseDir\config.example.json"
 
-# 5. Create README
+# 4. Create README
 Write-Host "Creating README..." -ForegroundColor Yellow
 $ReadmeContent = @'
-# DAW MCP - Control Bitwig & Ableton from Claude
+# DAW MCP - Control Bitwig Studio from Claude
 
-MCP server for controlling DAWs (Bitwig Studio, Ableton Live) from Claude.
+MCP server for controlling Bitwig Studio from Claude.
 
 ## Installation
 
@@ -70,15 +63,7 @@ Copy `BitwigMCP.bwextension` to your Bitwig extensions folder:
 
 Enable the extension in Bitwig: Settings → Extensions → BitwigMCP
 
-### 2. Ableton Live
-
-Copy the `AbletonMCP` folder to your Remote Scripts folder:
-- **macOS**: `~/Music/Ableton/User Library/Remote Scripts/`
-- **Windows**: `%APPDATA%\Ableton\Live x.x\Preferences\User Remote Scripts\`
-
-Enable in Live: Preferences → Link/Tempo/MIDI → Control Surface → AbletonMCP
-
-### 3. MCP Server
+### 2. MCP Server
 
 Add to your Claude Code config (`~/.claude/claude_desktop_config.json`):
 
@@ -106,7 +91,7 @@ Add to your Claude Code config (`~/.claude/claude_desktop_config.json`):
 }
 ```
 
-### 4. Configuration (Optional)
+### 3. Configuration (Optional)
 
 Copy `config.example.json` to your config directory:
 - **Linux**: `~/.config/daw-mcp/config.json`
@@ -115,7 +100,7 @@ Copy `config.example.json` to your config directory:
 
 ## Usage
 
-Once installed, Claude can control your DAW with commands like:
+Once installed, Claude can control Bitwig with commands like:
 - "List all tracks"
 - "Set BPM to 128"
 - "Create a 4-bar MIDI clip with a C minor chord progression"
@@ -124,7 +109,7 @@ Once installed, Claude can control your DAW with commands like:
 ## Requirements
 
 - Node.js 18+ (for MCP server)
-- Bitwig Studio 5+ or Ableton Live 11+
+- Bitwig Studio 5+
 
 ## More Info
 
@@ -132,7 +117,7 @@ https://github.com/yourusername/daw-mcp
 '@
 Set-Content -Path "$ReleaseDir\README.md" -Value $ReadmeContent
 
-# 6. Create ZIP
+# 5. Create ZIP
 Write-Host "Creating ZIP archive..." -ForegroundColor Yellow
 if (Test-Path $ZipFile) {
     Remove-Item $ZipFile

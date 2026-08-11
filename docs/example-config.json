@@ -1,15 +1,10 @@
 {
-  "defaultDaw": "bitwig",
   "gridResolution": 16,
 
   "bitwig": {
     "port": 8181,
     "cursorClipLengthBeats": 128,
     "scenes": 128
-  },
-
-  "ableton": {
-    "port": 8182
   },
 
   "mcp": {
@@ -21,18 +16,18 @@
     "_comment": "Tools listed below show their DEFAULT values. Only add entries to override defaults.",
 
     "_enabled_by_default": "These tools are enabled unless you set them to false:",
-    "get_daws": true,
     "get_project_info": true,
     "list_tracks": true,
+    "list_devices": true,
     "batch_list_clips": true,
     "batch_create_clips": true,
     "batch_delete_clips": true,
-    "batch_create_euclid_patterns": true,
+    "batch_create_euclid_pattern": true,
     "set_clip_length": true,
     "batch_get_notes": true,
     "batch_set_notes": true,
     "batch_clear_notes": true,
-    "batch_operations": true,
+    "get_clip_stats": true,
 
     "_disabled_by_default": "These tools are DISABLED unless you set them to true:",
     "batch_move_notes": false,

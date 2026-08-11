@@ -1,41 +1,22 @@
 /**
  * MCP Tool definitions (JSON schemas).
- * All tools use unified names (no DAW prefix) with optional daw parameter.
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { Config } from '../config.js';
 
-// Common DAW parameter schema
-export const dawParam = {
-  daw: {
-    type: 'string',
-    enum: ['bitwig', 'ableton'],
-    description: 'Target DAW (optional - uses default from config if omitted)'
-  }
-};
-
 /** Generate tool definitions (some depend on config values) */
 export function createToolDefinitions(config: Config): Tool[] {
   return [
-    // Discovery tool
-    {
-      name: 'get_daws',
-      description: 'Check which DAWs are connected and available. Returns connection status for each DAW and indicates which is the default. IMPORTANT: Call this first to discover available DAWs. When multiple DAWs are connected, you must specify the "daw" parameter in other tool calls to target a specific DAW (e.g., daw: "ableton" or daw: "bitwig"). Without the "daw" parameter, tools will use the default DAW. Each DAW includes grid info: when grid is null, arbitrary note positioning is supported (any float value for x/duration). When grid has a value, note positions snap to the specified stepSize.',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-        required: []
-      }
-    },
-
     // Project tools
     {
       name: 'get_project_info',
-      description: 'Get current project information including BPM, time signature, and playback state',
+      description: 'Get current project information: BPM, time signature, playback state, and the note grid. ' +
+        'Call this first to orient - it also confirms Bitwig is connected, and the returned grid gives the ' +
+        'stepSize that note positions and durations snap to (Bitwig quantizes notes to the grid).',
       inputSchema: {
         type: 'object',
-        properties: { ...dawParam },
+        properties: {},
         required: []
       }
     },
@@ -43,7 +24,7 @@ export function createToolDefinitions(config: Config): Tool[] {
     {
       name: 'list_tracks',
       description: 'List all tracks in the project with their properties',
-      inputSchema: { type: 'object', properties: { ...dawParam }, required: [] }
+      inputSchema: { type: 'object', properties: {}, required: [] }
     },
 
     // Device tools
@@ -53,7 +34,6 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           trackIndex: { type: 'integer', description: 'Track number, 1-based' }
         },
         required: ['trackIndex']
@@ -63,13 +43,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     // MIDI Clip tools
     {
       name: 'transpose_clip',
-      description: 'Transpose all notes in a clip by a number of semitones. Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Transpose all notes in a clip by a number of semitones. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           semitones: { type: 'integer', description: 'Number of semitones (positive = up, negative = down)' }
         },
         required: ['semitones']
@@ -77,13 +56,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'set_clip_length',
-      description: 'Set the length of a clip. Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Set the length of a clip. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           lengthInBeats: { type: 'number', description: 'Clip length in beats' }
         },
         required: ['lengthInBeats']
@@ -96,13 +74,12 @@ export function createToolDefinitions(config: Config): Tool[] {
       description: 'Create/modify multiple MIDI notes in one call. Accepts two formats:\n' +
         '- Ultra-lean arrays: [[x, y, velocity, duration], ...] e.g., [[0, 60, 100, 0.5], [4, 64, 80, 0.25]]\n' +
         '- Object format: [{x, y, velocity?, duration?}, ...] for advanced properties\n' +
-        'Format is auto-detected. Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+        'Format is auto-detected. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           notes: {
             type: 'array',
             description: 'Array of notes. Use [x, y, velocity, duration] arrays (lean) or {x, y, velocity?, duration?} objects',
@@ -114,13 +91,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_move_notes',
-      description: 'Move multiple MIDI notes in one call. Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Move multiple MIDI notes in one call. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           moves: {
             type: 'array',
             items: {
@@ -141,13 +117,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_clear_notes',
-      description: 'Remove MIDI notes from a clip. If notes array omitted or empty, clears ALL notes (replaces clear_all_notes). Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Remove MIDI notes from a clip. If notes array omitted or empty, clears ALL notes (replaces clear_all_notes). Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           notes: {
             type: 'array',
             items: {
@@ -166,13 +141,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_set_note_properties',
-      description: 'Set properties on multiple notes in one call (velocity, duration, gain, pan, pressure, timbre, transpose, chance, muted). Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Set properties on multiple notes in one call (velocity, duration, gain, pan, pressure, timbre, transpose, chance, muted). Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           notes: {
             type: 'array',
             items: {
@@ -202,13 +176,12 @@ export function createToolDefinitions(config: Config): Tool[] {
     // Higher-level operations
     {
       name: 'transpose_range',
-      description: 'Transpose notes within a step range. Reads notes, filters by range, and moves them. Works on the clip currently selected in DAW\'s UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
+      description: 'Transpose notes within a step range. Reads notes, filters by range, and moves them. Works on the clip currently selected in the Bitwig UI by default. Provide trackIndex/slotIndex to target a specific clip (adds brief selection delay).',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' },
           startStep: { type: 'integer', description: 'Start step position (inclusive)' },
           endStep: { type: 'integer', description: 'End step position (inclusive)' },
           semitones: { type: 'integer', description: 'Semitones to transpose (positive = up, negative = down)' },
@@ -224,9 +197,8 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (single clip shorthand, optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (single clip shorthand, optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (single clip shorthand, optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (single clip shorthand, optional - uses Bitwig UI selection if omitted)' },
           clips: {
             type: 'array',
             items: {
@@ -250,9 +222,8 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' }
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+          slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' }
         },
         required: []
       }
@@ -263,8 +234,7 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
-          trackIndex: { type: 'integer', description: 'Track number, 1-based (single track shorthand, optional - uses DAW UI selection if omitted)' },
+          trackIndex: { type: 'integer', description: 'Track number, 1-based (single track shorthand, optional - uses Bitwig UI selection if omitted)' },
           trackIndices: {
             type: 'array',
             items: { type: 'integer' },
@@ -279,17 +249,16 @@ export function createToolDefinitions(config: Config): Tool[] {
       description: `Create clips safely with two modes:\n` +
         `- Mode A (no slotIndex): Finds empty slots automatically from cursor position, within actual project scene count (not bank window of ${config.bitwig.scenes})\n` +
         `- Mode B (with slotIndex): Creates at specific slots, fails if occupied unless overwrite=true\n` +
-        `Returns created slot positions for subsequent note operations. Uses DAW's UI selection for cursor track if trackIndex omitted.`,
+        `Returns created slot positions for subsequent note operations. Uses the Bitwig UI selection for cursor track if trackIndex omitted.`,
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           clips: {
             type: 'array',
             items: {
               type: 'object',
               properties: {
-                trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
+                trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
                 slotIndex: { type: 'integer', description: 'Slot number, 1-based (optional - finds empty slot within scene count if omitted)' },
                 lengthInBeats: { type: 'number', description: 'Clip length in beats (default: 4)' },
                 name: { type: 'string', description: 'Clip name (optional)' }
@@ -303,21 +272,20 @@ export function createToolDefinitions(config: Config): Tool[] {
     },
     {
       name: 'batch_delete_clips',
-      description: 'Delete multiple clips in one call. If clips array is empty or omitted, deletes clip at DAW\'s UI selection.',
+      description: 'Delete multiple clips in one call. If clips array is empty or omitted, deletes clip at the Bitwig UI selection.',
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           clips: {
             type: 'array',
             items: {
               type: 'object',
               properties: {
-                trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses DAW UI selection if omitted)' },
-                slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses DAW UI selection if omitted)' }
+                trackIndex: { type: 'integer', description: 'Track number, 1-based (optional - uses Bitwig UI selection if omitted)' },
+                slotIndex: { type: 'integer', description: 'Clip slot number, 1-based (optional - uses Bitwig UI selection if omitted)' }
               }
             },
-            description: 'Array of clips to delete. If empty/omitted, deletes at DAW UI selection.'
+            description: 'Array of clips to delete. If empty/omitted, deletes at Bitwig UI selection.'
           }
         }
       }
@@ -332,7 +300,6 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           tracks: {
             type: 'array',
             items: {
@@ -385,7 +352,6 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           tracks: {
             type: 'array',
             items: {
@@ -413,7 +379,6 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           tracks: {
             type: 'array',
             items: {
@@ -439,7 +404,6 @@ export function createToolDefinitions(config: Config): Tool[] {
       inputSchema: {
         type: 'object',
         properties: {
-          ...dawParam,
           trackIndices: {
             type: 'array',
             items: { type: 'integer' },

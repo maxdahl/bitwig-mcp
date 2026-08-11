@@ -1,25 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { DAWType } from './daw-client.js';
 
 export interface Config {
-  // Default DAW to use when not specified
-  defaultDaw: DAWType;
-
-  // Global grid resolution (affects both DAWs)
-  // Bitwig: used for note quantization (API limitation)
-  // Ableton: used for clip stats bucketing
+  // Grid resolution used for note quantization (Bitwig API limitation)
   gridResolution: number;  // 16 = 1/16th notes, 32 = 1/32nd notes
 
-  // Per-DAW configuration
+  // Bitwig extension settings.
+  // Kept nested because ConfigReader.java reads the same keys from this file.
   bitwig: {
     port: number;
     cursorClipLengthBeats: number; // Cursor clip length in beats
     scenes: number;                // Scene count for clip launcher
-  };
-  ableton: {
-    port: number;
   };
 
   // MCP server settings
@@ -33,15 +25,11 @@ export interface Config {
 }
 
 const DEFAULTS: Config = {
-  defaultDaw: 'bitwig',
-  gridResolution: 16,  // 1/16th notes (global for both DAWs)
+  gridResolution: 16,  // 1/16th notes
   bitwig: {
     port: 8181,
     cursorClipLengthBeats: 128, // 32 bars × 4 beats
     scenes: 128,
-  },
-  ableton: {
-    port: 8182,
   },
   mcp: {
     selectionDelayMs: 400,
@@ -85,15 +73,11 @@ export function loadConfig(): Config {
     const parsed = JSON.parse(content);
 
     const config: Config = {
-      defaultDaw: parsed.defaultDaw ?? DEFAULTS.defaultDaw,
       gridResolution: parsed.gridResolution ?? DEFAULTS.gridResolution,
       bitwig: {
         port: parsed.bitwig?.port ?? DEFAULTS.bitwig.port,
         cursorClipLengthBeats: parsed.bitwig?.cursorClipLengthBeats ?? DEFAULTS.bitwig.cursorClipLengthBeats,
         scenes: parsed.bitwig?.scenes ?? DEFAULTS.bitwig.scenes,
-      },
-      ableton: {
-        port: parsed.ableton?.port ?? DEFAULTS.ableton.port,
       },
       mcp: {
         selectionDelayMs: parsed.mcp?.selectionDelayMs ?? DEFAULTS.mcp.selectionDelayMs,
@@ -102,7 +86,7 @@ export function loadConfig(): Config {
       tools: parsed.tools ?? {},
     };
 
-    console.error(`[Config] Loaded: defaultDaw=${config.defaultDaw}, gridResolution=${config.gridResolution}`);
+    console.error(`[Config] Loaded: port=${config.bitwig.port}, gridResolution=${config.gridResolution}`);
     return config;
   } catch (error) {
     console.error('[Config] Failed to load config:', error);

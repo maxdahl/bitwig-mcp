@@ -7,7 +7,7 @@ import { toInternal, toUser } from '../helpers/index.js';
 
 /** Handle list_devices */
 export async function handleListDevices(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, daw, args } = ctx;
+  const { client, args } = ctx;
 
   const trackIndex = args.trackIndex as number;
   if (trackIndex === undefined) {
@@ -15,9 +15,9 @@ export async function handleListDevices(ctx: HandlerContext): Promise<ToolResult
   }
 
   try {
-    const result = await dawManager.send('device.list', {
+    const result = await client.send('device.list', {
       trackIndex: toInternal(trackIndex)
-    }, daw) as {
+    }) as {
       devices: Array<{ index: number; [key: string]: unknown }>;
       count: number;
     };

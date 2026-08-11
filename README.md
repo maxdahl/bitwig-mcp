@@ -1,6 +1,6 @@
 # DAW MCP
 
-Bring AI into your music production workflow. DAW MCP connects Claude to your DAW, letting you have a conversation about your music while Claude reads, creates, and modifies MIDI clips in real-time.
+Bring AI into your music production workflow. DAW MCP connects Claude to Bitwig Studio, letting you have a conversation about your music while Claude reads, creates, and modifies MIDI clips in real-time.
 
 <!-- TODO: Add demo GIF showing a conversation creating a bassline variation -->
 
@@ -14,11 +14,7 @@ Bring AI into your music production workflow. DAW MCP connects Claude to your DA
 
 **Build energy.** Create buildups, add increasingly expressive phrases, design call-and-response patterns — all through natural conversation.
 
-**Move between DAWs.** With both Bitwig and Ableton connected, you can read notes from one and write them to the other. Useful for cross-DAW collaboration or just comparing how ideas feel in different environments.
-
 **Learn by doing.** Curious about Euclidean rhythms? Ask Claude to create one and explain the pattern. Want to understand jazz voicings? Have it add some to your progression and break down what it did.
-
-<!-- TODO: Add GIF showing cross-DAW workflow -->
 
 ## Example Prompts
 
@@ -35,9 +31,6 @@ These are from real sessions — the kind of back-and-forth that makes this usef
 
 **Iterating on results:**
 > "This variation is too busy. Give me something more restrained but keep the opening phrase intact"
-
-**Cross-DAW transfer:**
-> "Read the melody from this Ableton clip and create a transposed version in Bitwig"
 
 **Harmonic enrichment:**
 > "Take this chord progression and make the voicings richer — the last chord should reach higher"
@@ -60,7 +53,7 @@ These are from real sessions — the kind of back-and-forth that makes this usef
 ## Quick Start
 
 You'll need:
-- **Bitwig Studio** and/or **Ableton Live** (the DAWs)
+- **Bitwig Studio** (the DAW)
 - **Claude Desktop** or **Claude Code** (the AI interface)
 - **Node.js 18+** (runs the bridge between them)
 
@@ -72,15 +65,12 @@ You'll get:
 ```
 daw-mcp-0.8.2/
 ├── BitwigMCP.bwextension    # Bitwig extension
-├── AbletonMCP/              # Ableton Remote Script folder
 ├── mcp-server.js            # The bridge (runs on Node.js)
 ├── config.example.json      # Optional configuration
 └── README.md
 ```
 
-### 2. Install the DAW Extension
-
-#### Bitwig Studio
+### 2. Install the Bitwig Extension
 
 Copy `BitwigMCP.bwextension` to your extensions folder:
 
@@ -97,20 +87,6 @@ You should see: *"Bitwig MCP Bridge started on port 8181"*
 > **Windows Firewall Note:** On first load, Windows Defender may ask to allow Bitwig Studio network access. The extension uses a local TCP connection (localhost only), so select **"Private networks"** and click **"Allow access"**.
 >
 > ![Windows Defender Firewall dialog](docs/media/windows-defender-dialog.png)
-
-#### Ableton Live
-
-Copy the entire `AbletonMCP` folder to your Remote Scripts folder:
-
-| Platform | Location |
-|----------|----------|
-| **Windows** | `%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts\` |
-| **macOS** | `~/Music/Ableton/User Library/Remote Scripts/` |
-| **Linux** | (Wine) `~/.wine/drive_c/users/YOU/Documents/Ableton/User Library/Remote Scripts/` |
-
-Then in Ableton: **Preferences → Link, Tempo & MIDI → Control Surface → select "AbletonMCP"**
-
-You should see *"AbletonMCP loaded"* in the status bar.
 
 ### 3. Connect Claude
 
@@ -188,20 +164,13 @@ Add to your Claude Code settings (`~/.claude.json` or project's `.claude/setting
 
 ### 4. Start Making Music
 
-1. Open your DAW and create or select a MIDI clip
+1. Open Bitwig and create or select a MIDI clip
 2. Start a conversation with Claude
 3. Ask it to do something with your clip
 
 That's it. Claude can now see what's in your clips and create new musical content.
 
 <!-- TODO: Add GIF showing the full workflow from empty clip to musical idea -->
-
-## Supported DAWs
-
-| DAW | Status | Notes |
-|-----|--------|-------|
-| **Bitwig Studio** | ✅ Ready | Full support via Java extension |
-| **Ableton Live** | ✅ Ready | Full support via Python Remote Script |
 
 ## Current Limitations
 
@@ -216,13 +185,11 @@ That's it. Claude can now see what's in your clips and create new musical conten
 ## What's Happening Under the Hood
 
 ```
-You ←→ Claude ←→ MCP Server ←→ DAW Extension ←→ Your DAW
-                    │
-                    ├── Port 8181: Bitwig
-                    └── Port 8182: Ableton
+You ←→ Claude ←→ MCP Server ←→ Bitwig Extension ←→ Bitwig Studio
+                        (TCP port 8181)
 ```
 
-Claude talks to a small server that translates requests into commands your DAW understands. The DAW extensions expose clip contents and accept new notes via a simple protocol.
+Claude talks to a small server that translates requests into commands Bitwig understands. The Bitwig extension exposes clip contents and accepts new notes via a simple protocol.
 
 ## Optional Configuration
 
@@ -236,26 +203,25 @@ For custom settings, create a config file:
 
 ```json
 {
-  "defaultDaw": "bitwig",
   "gridResolution": 16
 }
 ```
 
-The `gridResolution` controls note precision (16 = 1/16th notes). For Bitwig, this affects note quantization. For Ableton, it's used for clip statistics (beatGrid, density) since Ableton supports arbitrary note positioning.
+The `gridResolution` controls note precision (16 = 1/16th notes) — Bitwig quantizes notes to this grid.
 
 See `config.example.json` in the release for all options.
 
 ## Troubleshooting
 
-**"Could not connect to [DAW]"**
-- Is the DAW running?
-- Is the extension/remote script enabled?
-- Check if the port is available: `nc -zv localhost 8181` (Bitwig) or `8182` (Ableton)
+**"Could not connect to Bitwig Studio"**
+- Is Bitwig running?
+- Is the Bitwig MCP Bridge controller added (Settings → Controllers)?
+- Check if the port is reachable: `nc -zv localhost 8181`
 
-**Extension doesn't appear in DAW**
-- Make sure files are in the correct location
-- Restart the DAW
-- Check the DAW's script/extension console for errors
+**Extension doesn't appear in Bitwig**
+- Make sure the `.bwextension` file is in the correct location
+- Restart Bitwig
+- Check Bitwig's extension console for errors
 
 **Claude doesn't see the MCP tools**
 - Verify the path in your config is correct and absolute
@@ -274,10 +240,6 @@ cd daw-mcp
 ```
 
 Requires: Node.js 18+, Java 11+ (JDK), Gradle 8.x
-
-## Acknowledgments
-
-The Ableton Live integration was built using [AbletonOSC](https://github.com/ideoforms/AbletonOSC) as a reference — a well-documented project that made understanding Live's Python Remote Script API much easier.
 
 ## License
 

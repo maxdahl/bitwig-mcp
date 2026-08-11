@@ -4,15 +4,14 @@
 
 import { HandlerContext, ToolResult, successResult, errorResult } from './types.js';
 import { toInternal, toUser, resolveClipIndices, slotHasContent, findEmptySlots, selectClipIfNeeded } from '../helpers/index.js';
-import { DAWClientManager, DAWType } from '../daw-client.js';
+import { DAWClient } from '../daw-client.js';
 
 /**
  * Find empty slots with auto-scene-creation.
  * If not enough empty slots are found, creates the needed scenes and retries.
  */
 async function findEmptySlotsWithAutoCreate(
-  dawManager: DAWClientManager,
-  daw: DAWType | undefined,
+  client: DAWClient,
   trackIndex: number,
   startSlot: number,
   count: number
@@ -23,7 +22,7 @@ async function findEmptySlotsWithAutoCreate(
   sceneCount: number;
   scenesCreated: number;
 }> {
-  let emptyResult = await findEmptySlots(dawManager, daw, trackIndex, startSlot, count);
+  let emptyResult = await findEmptySlots(client, trackIndex, startSlot, count);
   let scenesCreated = 0;
 
   if (emptyResult.found < count) {
@@ -31,16 +30,16 @@ async function findEmptySlotsWithAutoCreate(
     const scenesNeeded = count - emptyResult.found;
 
     try {
-      const createResult = await dawManager.send('clip.createScene', {
+      const createResult = await client.send('clip.createScene', {
         count: scenesNeeded
-      }, daw) as { success: boolean; created: number; sceneCount: number };
+      }) as { success: boolean; created: number; sceneCount: number };
 
       if (createResult.success) {
         scenesCreated = createResult.created;
         // Small delay to allow Bitwig's observer to update scene count
         await new Promise(resolve => setTimeout(resolve, 50));
         // Retry finding empty slots with the new scene count
-        emptyResult = await findEmptySlots(dawManager, daw, trackIndex, startSlot, count);
+        emptyResult = await findEmptySlots(client, trackIndex, startSlot, count);
       }
     } catch {
       // Scene creation failed - continue with what we have
@@ -55,7 +54,7 @@ async function findEmptySlotsWithAutoCreate(
 
 /** Handle batch_list_clips (multi-track, single track, or cursor track) */
 export async function handleBatchListClips(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, daw, args } = ctx;
+  const { client, args } = ctx;
 
   try {
     // Resolve trackIndices: explicit array > single trackIndex > cursor track
@@ -66,9 +65,9 @@ export async function handleBatchListClips(ctx: HandlerContext): Promise<ToolRes
       trackIndices = [args.trackIndex as number];
     } else {
       // Get cursor track
-      const selection = await dawManager.send('clip.getSelection', {}, daw) as { trackIndex: number };
+      const selection = await client.send('clip.getSelection', {}) as { trackIndex: number };
       if (selection.trackIndex === -1) {
-        return errorResult('No track selected. Select a track in DAW or provide trackIndex/trackIndices (1-based).');
+        return errorResult('No track selected. Select a track in Bitwig or provide trackIndex/trackIndices (1-based).');
       }
       // selection.trackIndex is 0-based internal, convert to 1-based for processing
       trackIndices = [toUser(selection.trackIndex)];
@@ -81,7 +80,7 @@ export async function handleBatchListClips(ctx: HandlerContext): Promise<ToolRes
       // Convert 1-based user input to 0-based internal
       const internalTrack = toInternal(trackIndices[i]);
       try {
-        const clipsResult = await dawManager.send('clip.list', { trackIndex: internalTrack }, daw) as {
+        const clipsResult = await client.send('clip.list', { trackIndex: internalTrack }) as {
           clips: Array<{ slotIndex: number; [key: string]: unknown }>;
         };
         // Convert slotIndex to 1-based for user
@@ -113,7 +112,7 @@ export async function handleBatchListClips(ctx: HandlerContext): Promise<ToolRes
 
 /** Handle batch_create_clips with safe creation (Mode A / Mode B) */
 export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, config, daw, args } = ctx;
+  const { client, config, args } = ctx;
 
   try {
     const clips = args.clips as Array<{ trackIndex?: number; slotIndex?: number; lengthInBeats?: number; name?: string }> | undefined;
@@ -129,12 +128,12 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
 
     async function ensureCursor(): Promise<{ trackIndex: number; slotIndex: number; sceneCount: number }> {
       if (cursorTrack === null) {
-        const cursor = await resolveClipIndices(dawManager, daw, undefined, undefined);
+        const cursor = await resolveClipIndices(client, undefined, undefined);
         cursorTrack = cursor.trackIndex;  // 0-based internal
         cursorSlot = cursor.slotIndex;    // 0-based internal
 
         // Get scene count to validate cursor position
-        const sceneCountResult = await dawManager.send('clip.getSceneCount', {}, daw) as { sceneCount: number };
+        const sceneCountResult = await client.send('clip.getSceneCount', {}) as { sceneCount: number };
         sceneCount = sceneCountResult.sceneCount;
 
         // Reset cursor to 0 if it points beyond existing scenes (stale cursor edge case)
@@ -148,13 +147,13 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
     // If no clips array or empty, create one clip at first empty slot from cursor
     if (!clips || clips.length === 0) {
       const cursor = await ensureCursor();
-      const emptyResult = await findEmptySlotsWithAutoCreate(dawManager, daw, cursor.trackIndex, cursor.slotIndex, 1);
+      const emptyResult = await findEmptySlotsWithAutoCreate(client, cursor.trackIndex, cursor.slotIndex, 1);
       if (emptyResult.found === 0) {
         return errorResult(`No empty slots available even after attempting to create scenes. Scene count: ${emptyResult.sceneCount}`);
       }
       const targetSlot = emptyResult.emptySlots[0];
       try {
-        await dawManager.send('clip.create', { trackIndex: cursor.trackIndex, slotIndex: targetSlot, lengthInBeats: 4 }, daw);
+        await client.send('clip.create', { trackIndex: cursor.trackIndex, slotIndex: targetSlot, lengthInBeats: 4 });
         createdClips.push({ trackIndex: toUser(cursor.trackIndex), slotIndex: toUser(targetSlot), lengthInBeats: 4 });
         completed++;
       } catch (e) {
@@ -181,7 +180,7 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
         if (clip.trackIndex !== undefined && clip.slotIndex !== undefined) {
           const trackIndex = toInternal(clip.trackIndex);
           const slotIndex = toInternal(clip.slotIndex);
-          const hasContent = await slotHasContent(dawManager, daw, trackIndex, slotIndex);
+          const hasContent = await slotHasContent(client, trackIndex, slotIndex);
 
           if (hasContent && !overwrite) {
             errors.push({
@@ -193,17 +192,17 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
 
           if (hasContent && overwrite) {
             // Delete existing clip first
-            await dawManager.send('clip.delete', { trackIndex, slotIndex }, daw);
+            await client.send('clip.delete', { trackIndex, slotIndex });
           }
 
           // Create the clip
-          await dawManager.send('clip.create', { trackIndex, slotIndex, lengthInBeats }, daw);
+          await client.send('clip.create', { trackIndex, slotIndex, lengthInBeats });
 
           // Set clip name if provided
           if (clip.name) {
-            await dawManager.send('clip.select', { trackIndex, slotIndex }, daw);
+            await client.send('clip.select', { trackIndex, slotIndex });
             await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
-            await dawManager.send('clip.setName', { name: clip.name }, daw);
+            await client.send('clip.setName', { name: clip.name });
           }
 
           createdClips.push({
@@ -225,7 +224,7 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
         if (clip.slotIndex !== undefined) {
           // Explicit slot but cursor track
           slotIndex = toInternal(clip.slotIndex);
-          const hasContent = await slotHasContent(dawManager, daw, trackIndex, slotIndex);
+          const hasContent = await slotHasContent(client, trackIndex, slotIndex);
 
           if (hasContent && !overwrite) {
             errors.push({
@@ -237,11 +236,11 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
 
           if (hasContent && overwrite) {
             // Delete existing clip first
-            await dawManager.send('clip.delete', { trackIndex, slotIndex }, daw);
+            await client.send('clip.delete', { trackIndex, slotIndex });
           }
         } else {
           // Mode A: Auto-find empty slot from cursor position (with auto-scene-creation)
-          const emptyResult = await findEmptySlotsWithAutoCreate(dawManager, daw, trackIndex, cursorSlot!, 1);
+          const emptyResult = await findEmptySlotsWithAutoCreate(client, trackIndex, cursorSlot!, 1);
           if (emptyResult.found === 0) {
             errors.push({
               index: i,
@@ -255,13 +254,13 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
         }
 
         // Create the clip
-        await dawManager.send('clip.create', { trackIndex, slotIndex, lengthInBeats }, daw);
+        await client.send('clip.create', { trackIndex, slotIndex, lengthInBeats });
 
         // Set clip name if provided
         if (clip.name) {
-          await dawManager.send('clip.select', { trackIndex, slotIndex }, daw);
+          await client.send('clip.select', { trackIndex, slotIndex });
           await new Promise(resolve => setTimeout(resolve, config.mcp.selectionDelayMs));
-          await dawManager.send('clip.setName', { name: clip.name }, daw);
+          await client.send('clip.setName', { name: clip.name });
         }
 
         createdClips.push({
@@ -290,7 +289,7 @@ export async function handleBatchCreateClips(ctx: HandlerContext): Promise<ToolR
 
 /** Handle batch_delete_clips */
 export async function handleBatchDeleteClips(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, daw, args } = ctx;
+  const { client, args } = ctx;
 
   try {
     let clips = args.clips as Array<{ trackIndex?: number; slotIndex?: number }> | undefined;
@@ -300,9 +299,9 @@ export async function handleBatchDeleteClips(ctx: HandlerContext): Promise<ToolR
     // If no clips array or empty, delete clip at cursor
     if (!clips || clips.length === 0) {
       // resolveClipIndices returns 0-based for cursor selection
-      const { trackIndex, slotIndex } = await resolveClipIndices(dawManager, daw);
+      const { trackIndex, slotIndex } = await resolveClipIndices(client);
       try {
-        await dawManager.send('clip.delete', { trackIndex, slotIndex }, daw);
+        await client.send('clip.delete', { trackIndex, slotIndex });
         completed++;
       } catch (e) {
         errors.push({ index: 0, error: e instanceof Error ? e.message : String(e) });
@@ -319,8 +318,8 @@ export async function handleBatchDeleteClips(ctx: HandlerContext): Promise<ToolR
       try {
         const clip = clips[i];
         // resolveClipIndices handles 1-based to 0-based conversion
-        const { trackIndex, slotIndex } = await resolveClipIndices(dawManager, daw, clip.trackIndex, clip.slotIndex);
-        await dawManager.send('clip.delete', { trackIndex, slotIndex }, daw);
+        const { trackIndex, slotIndex } = await resolveClipIndices(client, clip.trackIndex, clip.slotIndex);
+        await client.send('clip.delete', { trackIndex, slotIndex });
         completed++;
       } catch (e) {
         errors.push({ index: i, error: e instanceof Error ? e.message : String(e) });
@@ -340,15 +339,15 @@ export async function handleBatchDeleteClips(ctx: HandlerContext): Promise<ToolR
 
 /** Handle set_clip_length */
 export async function handleSetClipLength(ctx: HandlerContext): Promise<ToolResult> {
-  const { dawManager, config, daw, args } = ctx;
+  const { client, config, args } = ctx;
 
   try {
     const lengthInBeats = args.lengthInBeats as number;
 
     // Handle optional clip selection
-    await selectClipIfNeeded(dawManager, config, daw, args);
+    await selectClipIfNeeded(client, config, args);
 
-    await dawManager.send('clip.setLength', { lengthInBeats }, daw);
+    await client.send('clip.setLength', { lengthInBeats });
     return successResult({ success: true });
   } catch (error) {
     return errorResult(error instanceof Error ? error.message : String(error));

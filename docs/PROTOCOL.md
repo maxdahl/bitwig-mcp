@@ -1,13 +1,13 @@
 # DAW MCP Protocol Specification
 
-JSON-RPC 2.0 protocol over TCP for communication between the MCP server and DAW extensions.
+JSON-RPC 2.0 protocol over TCP for communication between the MCP server and the Bitwig extension.
 
 > **Version 0.8.4** - Core MIDI note manipulation and scene operations fully implemented. Auto-scene-creation ensures clips can always be created even when no empty slots exist. Clip stats now include grid detection with confidence scoring.
 
 ## Transport
 
 - **Protocol**: TCP
-- **Default Ports**: Bitwig 8181, Ableton 8182
+- **Default Port**: 8181
 - **Message Format**: JSON-RPC 2.0, newline-delimited
 
 ## Request Format
@@ -84,7 +84,7 @@ Set playback position.
 
 **Result:** `{"success": true}`
 
-#### `transport.togglePlay` (Bitwig only)
+#### `transport.togglePlay`
 
 Toggle playback.
 
@@ -92,7 +92,7 @@ Toggle playback.
 
 **Result:** `{"success": true}`
 
-#### `transport.toggleRecord` (Bitwig only)
+#### `transport.toggleRecord`
 
 Toggle recording.
 
@@ -100,7 +100,7 @@ Toggle recording.
 
 **Result:** `{"success": true}`
 
-#### `transport.getStatus` (Bitwig only)
+#### `transport.getStatus`
 
 Get transport status.
 
@@ -213,7 +213,7 @@ Set track volume.
 
 **Result:** `{"success": true}`
 
-#### `track.setPan` (Bitwig only)
+#### `track.setPan`
 
 Set track pan.
 
@@ -255,7 +255,7 @@ Set track solo state.
 
 **Result:** `{"success": true}`
 
-#### `track.setArm` (Bitwig only)
+#### `track.setArm`
 
 Set track arm state.
 
@@ -269,7 +269,7 @@ Set track arm state.
 
 **Result:** `{"success": true}`
 
-#### `track.select` (Bitwig only)
+#### `track.select`
 
 Select a track in the DAW UI.
 
@@ -680,7 +680,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNoteGain` (Bitwig only)
+#### `clip.setNoteGain`
 
 **Params:**
 ```json
@@ -695,7 +695,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNotePan` (Bitwig only)
+#### `clip.setNotePan`
 
 **Params:**
 ```json
@@ -711,7 +711,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNotePressure` (Bitwig only)
+#### `clip.setNotePressure`
 
 **Params:**
 ```json
@@ -726,7 +726,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNoteTimbre` (Bitwig only)
+#### `clip.setNoteTimbre`
 
 **Params:**
 ```json
@@ -742,7 +742,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNoteTranspose` (Bitwig only)
+#### `clip.setNoteTranspose`
 
 **Params:**
 ```json
@@ -757,7 +757,7 @@ These methods modify individual properties of existing notes.
 
 **Result:** `{"success": true}`
 
-#### `clip.setNoteChance` (Bitwig only)
+#### `clip.setNoteChance`
 
 **Params:**
 ```json
@@ -811,68 +811,7 @@ All indices are **1-based** in the protocol:
 
 ---
 
-## Feature Parity
-
-### DAW API Capabilities vs MCP Implementation
-
-This table distinguishes between what each DAW's API supports and what's currently implemented in the MCP extensions.
-
-#### Note Properties
-
-| Feature | Bitwig API | Bitwig MCP | Ableton API | Ableton MCP |
-|---------|------------|------------|-------------|-------------|
-| Note velocity | Yes | Yes | Yes | Yes |
-| Note duration | Yes | Yes | Yes | Yes |
-| Note muted | Yes | Yes | Yes | Yes |
-| Note gain | Yes | Yes | No | - |
-| Note pan | Yes | Yes | No | - |
-| Note pressure | Yes | Yes | No | - |
-| Note chance | Yes | Yes | No | - |
-| Note timbre | Yes | Yes | No | - |
-| Note transpose | Yes | Yes | No | - |
-
-#### Track Properties
-
-| Feature | Bitwig API | Bitwig MCP | Ableton API | Ableton MCP |
-|---------|------------|------------|-------------|-------------|
-| Track name | Yes | Yes | Yes | Yes |
-| Track volume | Yes | Yes | Yes | Yes |
-| Track mute | Yes | Yes | Yes | Yes |
-| Track solo | Yes | Yes | Yes | Yes |
-| Track pan | Yes | Yes | Yes | **Not impl** |
-| Track arm | Yes | Yes | Yes | **Not impl** |
-| Track select | Yes | Yes | Yes* | **Not impl** |
-| Track color | Yes | No | Yes | No |
-
-*Via view API
-
-#### Transport
-
-| Feature | Bitwig API | Bitwig MCP | Ableton API | Ableton MCP |
-|---------|------------|------------|-------------|-------------|
-| Play/Stop | Yes | Yes | Yes | **Not impl** |
-| Set position | Yes | Yes | Yes | Yes |
-| Get tempo (BPM) | Yes | Yes | Yes | Yes |
-| Set tempo (BPM) | Yes | No | Yes | **Not impl** |
-| Time signature get | Yes | Yes | Yes | Yes |
-| Time signature set | Yes | No | Yes | **Not impl** |
-| Record toggle | Yes | Yes | Yes | **Not impl** |
-
-#### Scene/Clip Operations
-
-| Feature | Bitwig API | Bitwig MCP | Ableton API | Ableton MCP |
-|---------|------------|------------|-------------|-------------|
-| Scene count | Yes | Yes | Yes | Yes |
-| Create scene | Yes | Yes | Yes | Yes |
-| Delete scene | Yes | No | Yes | No |
-
-**Legend:**
-- **Yes** = Supported and implemented
-- **No** = Not supported by DAW API
-- **Not impl** = API supports it, but not yet implemented in MCP extension
-- **-** = Not applicable
-
-### Error Handling
+## Error Handling
 
 Extensions return errors for unsupported features:
 ```json

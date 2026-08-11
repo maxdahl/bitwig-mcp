@@ -1,6 +1,10 @@
 # DAW MCP End-to-End Tests
 
-Interactive test prompts for validating the DAW MCP server. Run these in a Claude Code session with the MCP connected.
+Interactive test prompts for validating the DAW MCP server against Bitwig Studio.
+Run these in a Claude Code session with the MCP connected.
+
+This is the project's only test suite. There are no automated tests - each test
+below has a human action, an expected result, and something to verify in Bitwig.
 
 ## Prerequisites
 
@@ -14,15 +18,11 @@ Create/update your config file with all tools enabled:
 
 ```json
 {
-  "defaultDaw": "bitwig",
+  "gridResolution": 16,
   "bitwig": {
     "port": 8181,
-    "gridResolution": 16,
     "cursorClipLengthBeats": 128,
     "scenes": 128
-  },
-  "ableton": {
-    "port": 8182
   },
   "mcp": {
     "selectionDelayMs": 400,
@@ -40,7 +40,7 @@ Create/update your config file with all tools enabled:
 }
 ```
 
-### Bitwig Test Project Setup
+### Test Project Setup
 
 1. Create new project, save as `MCP-Test-Bitwig`
 2. Create 4 instrument tracks named: `Test-1`, `Test-2`, `Test-3`, `Test-4`
@@ -54,86 +54,38 @@ Create/update your config file with all tools enabled:
 6. Leave all clip slots empty
 7. Save project
 
-### Ableton Test Project Setup
-
-1. Create new Live Set, save as `MCP-Test-Ableton`
-2. Create 4 MIDI tracks named: `Test-1`, `Test-2`, `Test-3`, `Test-4`
-3. Tracks 1-3: Add any melodic instrument (e.g., Wavetable, Drift)
-4. Track 4: Add Drum Rack with standard mapping:
-   - C1 (36): Kick
-   - F1 (41): Snare
-   - F#1 (42): Closed HH
-   - A#1 (46): Open HH
-5. Ensure Session View is visible (not Arrangement)
-6. Leave all clip slots empty
-7. Save project
-
 ---
 
-## Phase 1: Discovery & Connection
+## Phase 1: Connection
 
-### Test 1.1: No DAW Connected
+### Test 1.1: Bitwig Connected
 
-**Human action:** Close both Bitwig and Ableton
+**Human action:** Open Bitwig with the `MCP-Test-Bitwig` project
 
-**Prompt:** "Check which DAWs are connected"
-
-**Expected:**
-- Both DAWs show `connected: false`
-- Hint mentions no DAWs connected
-
----
-
-### Test 1.2: Single DAW - Bitwig
-
-**Human action:** Open Bitwig with `MCP-Test-Bitwig` project
-
-**Prompt:** "Check which DAWs are connected"
+**Prompt:** "Get the current project info"
 
 **Expected:**
-- Bitwig shows `connected: true`
-- Ableton shows `connected: false`
-- Hint mentions only Bitwig is connected, daw parameter optional
+- BPM, time signature and playback state returned
+- A `grid` block with `resolution: 16`, `stepSize: 0.25`, `unit: "1/16th note"`
+- No errors
 
----
-
-### Test 1.3: Single DAW - Ableton
-
-**Human action:** Close Bitwig, open Ableton with `MCP-Test-Ableton` project
-
-**Prompt:** "Check which DAWs are connected"
-
-**Expected:**
-- Bitwig shows `connected: false`
-- Ableton shows `connected: true`
-- Auto-selection should pick Ableton despite config default being Bitwig
-
----
-
-### Test 1.4: Both DAWs Connected
-
-**Human action:** Keep Ableton open, also open Bitwig with `MCP-Test-Bitwig`
-
-**Prompt:** "Check which DAWs are connected"
-
-**Expected:**
-- Both show `connected: true`
-- Hint mentions multiple DAWs, suggests using daw parameter
-- Default DAW indicated
+(The not-connected case is Test 6.1.)
 
 ---
 
 ## Phase 2: Project & Track Operations
 
-**Human action:** Ensure Bitwig is open with test project, close Ableton
+**Human action:** Ensure Bitwig is open with the test project
 
-### Test 2.1: Get Project Info
+### Test 2.1: List Devices
 
-**Prompt:** "Get the current project info from the DAW"
+**Prompt:** "List the devices on track 4"
 
 **Expected:**
-- BPM, time signature, playback state returned
-- No errors
+- Drum Machine listed, with enabled state and native/plugin type
+- Devices returned in chain order with 1-based indices
+
+**Verify in Bitwig:** The listed chain matches track 4's device chain
 
 ---
 
@@ -155,7 +107,7 @@ Create/update your config file with all tools enabled:
 - 2 tracks created successfully
 - Created indices returned (5, 6)
 
-**Verify in DAW:** Two new tracks appear at the end
+**Verify in Bitwig:** Two new tracks appear at the end
 
 ---
 
@@ -167,7 +119,7 @@ Create/update your config file with all tools enabled:
 - Success response
 - Both operations completed
 
-**Verify in DAW:** Track 5 is muted, track 6 is soloed
+**Verify in Bitwig:** Track 5 is muted, track 6 is soloed
 
 ---
 
@@ -179,7 +131,7 @@ Create/update your config file with all tools enabled:
 - Success response
 - Both tracks deleted
 
-**Verify in DAW:** Only original 4 tracks remain
+**Verify in Bitwig:** Only original 4 tracks remain
 
 ---
 
@@ -195,7 +147,7 @@ Create/update your config file with all tools enabled:
 - Clip created successfully
 - Returns trackIndex: 1, slotIndex: 1
 
-**Verify in DAW:** Empty clip appears in track 1, slot 1
+**Verify in Bitwig:** Empty clip appears in track 1, slot 1
 
 ---
 
@@ -207,7 +159,7 @@ Create/update your config file with all tools enabled:
 - Clip created successfully
 - Returns trackIndex: 2, slotIndex: 1, lengthInBeats: 8
 
-**Verify in DAW:** Clip named "Test Clip" appears in track 2, slot 1
+**Verify in Bitwig:** Clip named "Test Clip" appears in track 2, slot 1
 
 ---
 
@@ -229,7 +181,7 @@ Create/update your config file with all tools enabled:
 - Success
 - Old clip replaced
 
-**Verify in DAW:** Clip in track 2, slot 1 is now 16 beats
+**Verify in Bitwig:** Clip in track 2, slot 1 is now 16 beats
 
 ---
 
@@ -253,7 +205,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success response
 
-**Verify in DAW:** Clip is now 8 beats long
+**Verify in Bitwig:** Clip is now 8 beats long
 
 ---
 
@@ -264,7 +216,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success response
 
-**Verify in DAW:** Clip is gone from track 2, slot 1
+**Verify in Bitwig:** Clip is gone from track 2, slot 1
 
 ---
 
@@ -280,7 +232,7 @@ Create/update your config file with all tools enabled:
 - Notes: [[0, 60, 100, 0.5], [1, 64, 100, 0.5], [2, 67, 100, 0.5], [3, 72, 100, 0.5]]
 - Success response
 
-**Verify in DAW:** 4 notes visible in clip: C3, E3, G3, C4 at beats 0-3
+**Verify in Bitwig:** 4 notes visible in clip: C3, E3, G3, C4 at beats 0-3
 
 ---
 
@@ -322,7 +274,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success response
 
-**Verify in DAW:** First note is now D3 (pitch 62)
+**Verify in Bitwig:** First note is now D3 (pitch 62)
 
 ---
 
@@ -333,7 +285,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success response
 
-**Verify in DAW:** Second note has lower velocity
+**Verify in Bitwig:** Second note has lower velocity
 
 ---
 
@@ -344,7 +296,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success response
 
-**Verify in DAW:** All notes are now one octave higher
+**Verify in Bitwig:** All notes are now one octave higher
 
 ---
 
@@ -355,7 +307,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success, 2 notes transposed
 
-**Verify in DAW:** Notes at beats 2-3 are lower pitched
+**Verify in Bitwig:** Notes at beats 2-3 are lower pitched
 
 ---
 
@@ -366,7 +318,7 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success, 1 note cleared
 
-**Verify in DAW:** Only 3 notes remain
+**Verify in Bitwig:** Only 3 notes remain
 
 ---
 
@@ -377,15 +329,15 @@ Create/update your config file with all tools enabled:
 **Expected:**
 - Success, all notes cleared
 
-**Verify in DAW:** Clip is empty
+**Verify in Bitwig:** Clip is empty
 
 ---
 
 ## Phase 5: Euclidean Patterns
 
-### Test 5.1: Create Euclidean Pattern (New Clip) - Bitwig
+### Test 5.1: Create Euclidean Pattern (New Clip)
 
-**Human action:** Ensure Bitwig is open, Ableton closed
+**Human action:** Ensure Bitwig is open with the test project
 
 **Prompt:** "Create a euclidean drum pattern on track 4 with: kick (C1/36) 4 hits in 16 steps, closed hihat (D1/38) 7 hits in 16 steps, snare (C#1/37) 2 hits in 16 steps rotated by 4"
 
@@ -393,7 +345,7 @@ Create/update your config file with all tools enabled:
 - New clip created on track 4
 - Pattern generated with notes at pitches 36, 37, 38
 
-**Verify in DAW:** Clip with rhythmic drum pattern appears on track 4, sounds like a basic beat
+**Verify in Bitwig:** Clip with rhythmic drum pattern appears on track 4, sounds like a basic beat
 
 ---
 
@@ -407,90 +359,26 @@ Create/update your config file with all tools enabled:
 - Pattern added to existing clip
 - Only D#1 notes cleared before adding
 
-**Verify in DAW:** Open hihat pattern added, kick/snare/closed hihat preserved
+**Verify in Bitwig:** Open hihat pattern added, kick/snare/closed hihat preserved
 
 ---
 
-### Test 5.3: Create Euclidean Pattern - Ableton
+## Phase 6: Error Handling
 
-**Human action:** Close Bitwig, open Ableton with test project
+### Test 6.1: Bitwig Not Connected
 
-**Prompt:** "Create a euclidean drum pattern on track 4 with: kick (C1/36) 4 hits in 16 steps, closed hihat (F#1/42) 5 hits in 16 steps, snare (F1/41) 2 hits in 16 steps rotated by 4"
-
-**Expected:**
-- New clip created on track 4 in Ableton
-- Pattern uses Ableton's drum mapping
-
-**Verify in DAW:** Clip with rhythmic drum pattern appears, sounds correct with Ableton's drum rack
-
----
-
-## Phase 6: Cross-DAW Operations
-
-**Human action:** Open both Bitwig and Ableton with their test projects
-
-### Test 6.1: Explicit DAW Selection - Bitwig
-
-**Prompt:** "Get project info from Bitwig specifically"
-
-**Expected:**
-- Uses daw: "bitwig" parameter
-- Returns Bitwig project info
-
----
-
-### Test 6.2: Explicit DAW Selection - Ableton
-
-**Prompt:** "Get project info from Ableton specifically"
-
-**Expected:**
-- Uses daw: "ableton" parameter
-- Returns Ableton project info
-
----
-
-### Test 6.3: Create Clip in Non-Default DAW
-
-**Prompt:** "Create a clip on track 1, slot 2 in Ableton"
-
-**Expected:**
-- Clip created in Ableton, not Bitwig
-
-**Verify in Ableton:** Clip appears in track 1, slot 2
-
----
-
-### Test 6.4: Auto-Selection with Single DAW
-
-**Human action:** Close Ableton, keep Bitwig open
-
-**Prompt:** "Create a clip on track 1, slot 3"
-
-**Expected:**
-- Auto-selects Bitwig (only connected DAW)
-- Clip created in Bitwig despite Ableton being config default
-
-**Verify in Bitwig:** Clip appears in track 1, slot 3
-
----
-
-## Phase 7: Error Handling
-
-### Test 7.1: No DAW Connected
-
-**Human action:** Close both DAWs
+**Human action:** Close Bitwig (or disable the Bitwig MCP Bridge controller)
 
 **Prompt:** "List all tracks"
 
 **Expected:**
-- Connection error
-- Helpful message about starting DAW with extension
+- Connection error naming Bitwig Studio, the Bitwig MCP Bridge extension, and port 8181
 
 ---
 
-### Test 7.2: Invalid Track Index
+### Test 6.2: Invalid Track Index
 
-**Human action:** Open Bitwig with test project (4 tracks)
+**Human action:** Reopen Bitwig with the test project (4 tracks)
 
 **Prompt:** "Create a clip on track 99, slot 1"
 
@@ -499,7 +387,7 @@ Create/update your config file with all tools enabled:
 
 ---
 
-### Test 7.3: No Clip Selected
+### Test 6.3: No Clip Selected
 
 **Human action:** Deselect any clip (click empty area)
 
@@ -507,7 +395,7 @@ Create/update your config file with all tools enabled:
 
 **Expected:**
 - Error about no clip selected
-- Suggests selecting in DAW or providing indices
+- Suggests selecting in Bitwig or providing indices
 
 ---
 
@@ -515,8 +403,8 @@ Create/update your config file with all tools enabled:
 
 **Human action:**
 1. Delete any clips created during testing
-2. Save both test projects
-3. Close DAWs if done testing
+2. Save the test project
+3. Close Bitwig if done testing
 
 ---
 
@@ -524,11 +412,10 @@ Create/update your config file with all tools enabled:
 
 | Phase | Tests | Passed | Failed | Notes |
 |-------|-------|--------|--------|-------|
-| 1. Discovery | 4 | | | |
+| 1. Connection | 1 | | | |
 | 2. Project & Tracks | 5 | | | |
 | 3. Clips | 7 | | | |
 | 4. Notes | 10 | | | |
-| 5. Euclidean | 3 | | | |
-| 6. Cross-DAW | 4 | | | |
-| 7. Errors | 3 | | | |
-| **Total** | **36** | | | |
+| 5. Euclidean | 2 | | | |
+| 6. Errors | 3 | | | |
+| **Total** | **28** | | | |

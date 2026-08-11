@@ -2,32 +2,32 @@
 
 ## Overview
 
-MCP server for controlling DAWs (Bitwig Studio, Ableton Live) from Claude.
+MCP server for controlling Bitwig Studio from Claude.
 
 ```
-                         Claude Code
-                              │
-                        MCP Protocol (stdio)
-                              ▼
-                ┌─────────────────────────────┐
-                │   MCP Server (TypeScript)   │
-                │  • Unified tool interface   │
-                │  • Music analysis (Tonal.js)│
-                │  • Euclidean rhythm gen     │
-                └─────────────────────────────┘
-                         │         │
-            TCP :8181 ───┘         └─── TCP :8182
-                 │                        │
-                 ▼                        ▼
-    ┌─────────────────────┐   ┌─────────────────────┐
-    │  Bitwig Extension   │   │  Ableton Extension  │
-    │       (Java)        │   │      (Python)       │
-    │  • JSON-RPC server  │   │  • JSON-RPC server  │
-    │  • Bitwig API       │   │  • Live API         │
-    └─────────────────────┘   └─────────────────────┘
-              │                        │
-              ▼                        ▼
-       Bitwig Studio            Ableton Live
+                    Claude Code
+                         │
+                   MCP Protocol (stdio)
+                         ▼
+           ┌─────────────────────────────┐
+           │   MCP Server (TypeScript)   │
+           │  • Tool interface           │
+           │  • Music analysis (Tonal.js)│
+           │  • Euclidean rhythm gen     │
+           └─────────────────────────────┘
+                         │
+                    TCP :8181
+                         │
+                         ▼
+              ┌─────────────────────┐
+              │  Bitwig Extension   │
+              │       (Java)        │
+              │  • JSON-RPC server  │
+              │  • Bitwig API       │
+              └─────────────────────┘
+                         │
+                         ▼
+                  Bitwig Studio
 ```
 
 ## Components
@@ -36,10 +36,9 @@ MCP server for controlling DAWs (Bitwig Studio, Ableton Live) from Claude.
 
 Location: `mcp-server/`
 
-The bridge between Claude and DAW extensions:
-- Exposes unified MCP tools (no DAW prefix)
-- Optional `daw` parameter for explicit DAW selection
-- Lazy TCP connections (connect on first use)
+The bridge between Claude and the Bitwig extension:
+- Exposes 19 MCP tools (see the tool tables below)
+- Lazy TCP connection (connects on first use)
 - Music theory analysis via Tonal.js
 - Euclidean rhythm pattern generation
 
@@ -48,8 +47,8 @@ Key files:
 - `src/server.ts` - MCP server setup and request routing
 - `src/tools/definitions.ts` - Tool JSON schemas
 - `src/handlers/` - Tool handlers (batch-notes, batch-clips, euclid, etc.)
-- `src/helpers/` - Utilities (indices, clip-selection, command-map)
-- `src/daw-client.ts` - TCP client abstraction
+- `src/helpers/` - Utilities (indices, clip-selection)
+- `src/daw-client.ts` - TCP client (`DAWClient`)
 - `src/config.ts` - Configuration loading
 - `src/music-analysis.ts` - Tonal.js chord/scale detection
 - `src/euclidean.ts` - Rhythm pattern generation
@@ -68,24 +67,9 @@ Key classes:
 - `BitwigMCPExtension` - Entry point, creates API objects
 - `server/MCPServer` - TCP server, JSON-RPC handling
 - `handlers/ClipHandler` - MIDI note read/write
+- `handlers/DeviceHandler` - Device chain reads
 - `handlers/CommandDispatcher` - Routes commands to handlers
 - `config/ConfigReader` - Configuration loading
-
-### 3. Ableton Extension (Python)
-
-Location: `ableton-extension/`
-
-A MIDI Remote Script that runs inside Ableton Live:
-- Non-blocking TCP server on `localhost:8182`
-- 100ms polling via `schedule_message()` (Live doesn't support threading)
-- JSON-RPC 2.0 protocol (same as Bitwig)
-
-Key files:
-- `__init__.py` - Entry point, `create_instance()`
-- `manager.py` - ControlSurface subclass, tick scheduler
-- `tcp_server.py` - Non-blocking TCP server
-- `dispatcher.py` - Routes commands to handlers
-- `handlers/clip.py` - MIDI note operations
 
 ## Communication Protocol
 
@@ -108,27 +92,24 @@ JSON-RPC 2.0 over TCP, newline-delimited.
 
 See `PROTOCOL.md` for full method reference.
 
-## Unified Tool API
-
-Tools use generic names with optional `daw` parameter:
+## Tool API
 
 ```typescript
-// Uses default DAW from config
+// Operate on the clip selected in Bitwig's UI
 batch_get_notes()
 batch_set_notes({notes: [[0, 60, 100, 0.5]]})
 
-// Explicit DAW selection
-batch_get_notes({daw: "ableton"})
-batch_set_notes({daw: "bitwig", notes: [...]})
+// Or target a clip explicitly (1-based indices)
+batch_get_notes({trackIndex: 1, slotIndex: 3})
 ```
 
 ### Core Tools (enabled by default)
 
 | Category | Tools |
 |----------|-------|
-| Discovery | `get_daws` |
-| Project | `get_project_info` |
+| Project | `get_project_info` (BPM, time signature, transport, grid) |
 | Tracks | `list_tracks` |
+| Devices | `list_devices` |
 | Clips | `batch_list_clips`, `batch_create_clips`, `batch_delete_clips`, `set_clip_length` |
 | MIDI Notes | `batch_get_notes`, `batch_set_notes`, `batch_clear_notes` |
 | Analysis | `get_clip_stats` (includes Tonal.js chord/scale detection, grid detection with confidence) |
@@ -147,11 +128,10 @@ Enable in config with `"tool_name": true`:
 | `batch_create_tracks` | Create multiple tracks |
 | `batch_delete_tracks` | Delete tracks |
 | `batch_set_track_properties` | Volume, pan, mute, solo |
-| `transport_set_position` | Set playback position |
 
 ## Configuration
 
-Shared config file for all components:
+Shared config file, read by both the MCP server and `ConfigReader.java`:
 
 | Platform | Path |
 |----------|------|
@@ -161,55 +141,29 @@ Shared config file for all components:
 
 See `docs/example-config.json` for all options.
 
-## Feature Parity
+## Implementation Status
 
-### Core MIDI Operations (fully implemented)
+### Done
 
-| Feature | Bitwig | Ableton |
-|---------|--------|---------|
-| Note velocity/duration/mute | Yes | Yes |
-| Note gain/pan/timbre/chance/transpose | Yes | No (API limitation) |
-| Cursor clip tracking | Instant | ~100ms polling |
+- Track: list, name, volume, mute, solo, pan, arm, select, create, delete
+- Clips: full MIDI note manipulation, create/delete, length, naming
+- Notes: velocity, duration, mute, gain, pan, pressure, chance, timbre, transpose
+- Scenes: count, create (`batch_create_clips` creates scenes when needed)
+- Project: tempo/time signature read via `get_project_info`
+- Devices: read a track's device chain via `list_devices`
 
-### Implementation Gaps
+### Not yet implemented
 
-Features that are possible but not yet implemented:
-
-| Feature | Bitwig | Ableton | Priority |
-|---------|--------|---------|----------|
-| Transport stop | Yes | Missing | Medium |
-| Track select | Yes | Missing | Low |
-| Track pan/arm | Yes | Missing | Low |
-| Delete scene | Missing | Missing | Low |
-
-**Note:** Scene count and create scene are now implemented in both DAWs. `batch_create_clips` automatically creates scenes when needed.
-
-### What's Actually Needed
-
-Real-world usage has shown the essential feature set:
-
-**Essential (v1.0 target) - DONE:**
-- Track: name, select (done)
-- Clips: full MIDI note manipulation (done)
-- Scenes: count, create (done)
-- Project: tempo/time signature read (done via `get_project_info`)
-
-**Nice-to-have:**
-- Transport: stop (Bitwig may have issues with clip/note operations during playback - needs verification)
-- Track: color
-
-**Over-engineered (Bitwig-only, rarely used):**
-- MPE note properties (gain, pan, pressure, timbre)
-- Note chance/probability
-- Per-note transpose
-
-## Future Enhancements
-
-**Later:**
-- Device/plugin parameter control
-- Audio clip support
+| Feature | Priority |
+|---------|----------|
+| Device/plugin parameter control | Next (roadmap phase 2) |
+| Device insertion via popup browser | Roadmap phase 3 |
+| Transport stop | Medium (clip/note ops during playback need verification) |
+| Set tempo / time signature | Low |
+| Delete scene | Low |
+| Track color | Low |
 
 ## Out of Scope
 
-- **Arrangement view** - Bitwig API doesn't expose it; session view is better suited for AI workflows anyway
-- **Reaper** - No clip launcher paradigm; would require MIDI/OSC which adds complexity for marginal benefit
+- **Arrangement view** - Bitwig API doesn't expose it; the clip launcher is better suited for AI workflows anyway
+- **Other DAWs** - this fork is Bitwig-only

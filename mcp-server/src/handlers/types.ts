@@ -3,14 +3,13 @@
  */
 
 import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { DAWClientManager, DAWType } from '../daw-client.js';
+import { DAWClient } from '../daw-client.js';
 import { Config } from '../config.js';
 
 /** Handler context - passed to all handlers */
 export interface HandlerContext {
-  dawManager: DAWClientManager;
+  client: DAWClient;
   config: Config;
-  daw: DAWType;
   args: Record<string, unknown>;
 }
 

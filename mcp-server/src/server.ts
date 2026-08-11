@@ -8,14 +8,13 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { DAWClientManager, DAWType } from './daw-client.js';
+import { DAWClient } from './daw-client.js';
 import { Config, isToolEnabled } from './config.js';
 import { createToolDefinitions } from './tools/index.js';
-import { resolveDaw } from './helpers/daw-resolution.js';
 import { HandlerContext, ToolResult, errorResult } from './handlers/types.js';
 
 // Import handlers from domain modules
-import { handleGetDaws, handleGetProjectInfo } from './handlers/project.js';
+import { handleGetProjectInfo } from './handlers/project.js';
 import { handleListTracks, handleBatchCreateTracks, handleBatchSetTrackProperties, handleBatchDeleteTracks } from './handlers/tracks.js';
 import { handleBatchListClips, handleBatchCreateClips, handleBatchDeleteClips, handleSetClipLength } from './handlers/clips.js';
 import { handleBatchGetNotes, handleBatchSetNotes, handleBatchClearNotes, handleBatchMoveNotes, handleBatchSetNoteProperties, handleTransposeClip, handleTransposeRange } from './handlers/notes.js';
@@ -29,7 +28,7 @@ type ToolHandler = (ctx: HandlerContext) => Promise<ToolResult>;
 /** Build the tool registry */
 function createToolRegistry(): Map<string, ToolHandler> {
   return new Map<string, ToolHandler>([
-    // Project (get_daws handled separately - doesn't need context)
+    // Project
     ['get_project_info', handleGetProjectInfo],
 
     // Devices
@@ -65,7 +64,7 @@ function createToolRegistry(): Map<string, ToolHandler> {
 }
 
 /** Create and configure the MCP server */
-export function createServer(config: Config, dawManager: DAWClientManager): Server {
+export function createServer(config: Config, client: DAWClient): Server {
   const server = new Server(
     {
       name: 'daw-mcp',
@@ -92,11 +91,6 @@ export function createServer(config: Config, dawManager: DAWClientManager): Serv
     const { name, arguments: args } = request.params;
     const safeArgs = (args ?? {}) as Record<string, unknown>;
 
-    // Special case: get_daws doesn't need DAW resolution (it IS the discovery)
-    if (name === 'get_daws') {
-      return handleGetDaws(config, dawManager);
-    }
-
     // Look up handler in registry
     const handler = toolRegistry.get(name);
     if (!handler) {
@@ -104,18 +98,10 @@ export function createServer(config: Config, dawManager: DAWClientManager): Serv
     }
 
     try {
-      // Resolve which DAW to use (probes connections, auto-selects single DAW)
-      const daw = await resolveDaw(
-        safeArgs.daw as DAWType | undefined,
-        dawManager,
-        config.defaultDaw
-      );
-
-      // Build context and execute handler
-      const ctx: HandlerContext = { dawManager, config, daw, args: safeArgs };
+      const ctx: HandlerContext = { client, config, args: safeArgs };
       return await handler(ctx);
     } catch (error) {
-      return handleError(error, safeArgs.daw as DAWType | undefined, config, dawManager);
+      return handleError(error, client);
     }
   });
 
@@ -123,29 +109,19 @@ export function createServer(config: Config, dawManager: DAWClientManager): Serv
 }
 
 /** Handle errors with helpful messages */
-function handleError(
-  error: unknown,
-  requestedDaw: DAWType | undefined,
-  config: Config,
-  dawManager: DAWClientManager
-): ToolResult {
+function handleError(error: unknown, client: DAWClient): ToolResult {
   const errorMessage = error instanceof Error ? error.message : String(error);
-  const targetDaw = requestedDaw ?? config.defaultDaw;
-  const port = dawManager.getPort(targetDaw);
 
   // Check if it's a connection error
   if (errorMessage.includes('ECONNREFUSED') || errorMessage.includes('Connection')) {
-    const dawName = targetDaw === 'bitwig' ? 'Bitwig Studio' : 'Ableton Live';
-    const extensionName = targetDaw === 'bitwig' ? 'Bitwig MCP Bridge extension' : 'AbletonMCP Remote Script';
-
     return {
       content: [
         {
           type: 'text',
-          text: `Error: Could not connect to ${dawName}. Make sure:\n` +
-                `1. ${dawName} is running\n` +
-                `2. The ${extensionName} is enabled\n` +
-                `3. The extension is listening on port ${port}`,
+          text: 'Error: Could not connect to Bitwig Studio. Make sure:\n' +
+                '1. Bitwig Studio is running\n' +
+                '2. The Bitwig MCP Bridge extension is enabled\n' +
+                `3. The extension is listening on port ${client.port}`,
         },
       ],
       isError: true,
